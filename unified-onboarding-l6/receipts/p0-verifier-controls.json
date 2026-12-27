@@ -1,0 +1,267 @@
+{
+  "scope": "Synthetic tool checks only",
+  "base_sha": "fb5c0ab4bea5aef34bd4d5bf3439dee0e42a1312",
+  "snapshot_commit": "a425563f1a5d56c7eff74ba00421c443b31d2254",
+  "files_sha256": {
+    "scripts/l6_custody.py": "41ba5a10a59100742b17f10287b146d3a80cf8a080a1b8e1110555d287cf0d47",
+    "scripts/l6_native.py": "4a23480278a1847c855328ae9674b77afb102a2eeac33e19403d35535ff83481",
+    "scripts/l6_pytest_probe.py": "8ee6985cd4322896f08f75157aa85d0f456ea733e3ebf20fa1169a8b91c89ce7",
+    "scripts/l6_verify_engine.py": "01997d0d8321ab225d584d53af6f836ef0c3cdaa9ff798043993632dccbac4f4",
+    "scripts/snapshot_quarantine.py": "90dd9cecb229b4781ea32aa6010db54cee6ee0c43ef7b15384e070b697dfd170",
+    "scripts/run_live_verification.py": "ab6df0bd9c18df88db8ba3e72f3505450a24c05666738a726754ba357e5e67a4",
+    "tests/test_blind_snapshot.py": "a947c3fa233ed1d67b06ab0ecb258cfc6b452423f49f888a49eea0264c0dff51",
+    "tests/test_unified_suite.py": "f0364021c3b65b07d1f5e8612ddb2191f198909115b270d0f1eda11b89c29765"
+  },
+  "prerequisites": [
+    "Linux with isolated user, mount and network namespaces",
+    "bubblewrap 0.12.0",
+    "Python 3.10.9",
+    "pytest 9.0.3",
+    "Go 1.22.8",
+    "Git 2.43.7",
+    "PyYAML 6.0.3",
+    "Evaluator can assign disposable numeric UIDs to the private fixture inboxes"
+  ],
+  "commands": [
+    "python3 -m pytest -q -p no:cacheprovider tests --tb=short --junitxml=NEW_SUITE_XML",
+    "python3 -B scripts/run_live_verification.py --json-out NEW_TOOL_JSON"
+  ],
+  "first_errors": [
+    {
+      "step": "Runtime probe",
+      "result": "ModuleNotFoundError for pytest",
+      "resolution": "Mounted the interpreter runtime read-only and retested"
+    },
+    {
+      "step": "Intermediate tool run",
+      "cases": 54,
+      "exit_code": 1,
+      "report_sha256": "6d943f675c6cf963a2c8004c3b82d25d25a65405ea977564af14e11ce6a7d3e8",
+      "resolution": "Overlapped edits to the cross-repository interface. The failed case was not retained, so the cause is unknown. Added failure IDs and hashes and repeated with source hashes checked."
+    },
+    {
+      "step": "Old snapshot controls on edcf076",
+      "failed": 3,
+      "resolution": "Two renamed packages each lost six production files. Ambiguous module was silently removed. Rechecked matching positive and negative cases under v4-blind-2."
+    }
+  ],
+  "executed": {
+    "suite": {
+      "cases": 61,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "sha256": "cc2e6af7a3c4d232750211b9414569bd0bcef798b8d31bffa57470488af339c3"
+    },
+    "snapshot_focus": {
+      "cases": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "sha256": "40cf7fb6dc0bd8ddcffdac9b628517b6861a8648cf4b57c0cc1434a97a054b0a"
+    },
+    "tool_control_cases": 58,
+    "tool_report_sha256": "26a2c419195b58ff76dd2e404b7a48a0e9056c94a752a1322926723b171b0dbc",
+    "tool_status": "PASS",
+    "controls_by_group": {
+      "1": 8,
+      "2": 6,
+      "3": 8,
+      "4": 7,
+      "5": 12,
+      "6": 3
+    },
+    "valid_mutation": [
+      {
+        "test_id": "test_bound.py::test_edge",
+        "runner": "pytest-junit",
+        "executed": 1,
+        "skipped": 0,
+        "status": "PASS",
+        "test_sha256": "4d2d970983c2a0d4b070bd3b76842a47a4b9c327b716ff6a61fc00ca44a753ab",
+        "report_sha256": "a1042824ddac71c4b1b415cb5e4c8eb71cd1a89affcf01726bcf60a23dab01c4"
+      },
+      {
+        "test_id": "test_bound.py::test_edge",
+        "runner": "pytest-junit",
+        "executed": 1,
+        "skipped": 0,
+        "status": "MATCHED_ASSERTION",
+        "test_sha256": "4d2d970983c2a0d4b070bd3b76842a47a4b9c327b716ff6a61fc00ca44a753ab",
+        "report_sha256": "5ed1b6205237f33af9d740b9665c972ada84fe81a8520bcb101e6c943d4e9dc5"
+      }
+    ],
+    "wrong_reason": {
+      "test_id": "test_bound.py::test_edge",
+      "runner": "pytest-junit",
+      "executed": 1,
+      "skipped": 0,
+      "status": "INVALID",
+      "reason": "WRONG_FAILURE_REASON",
+      "test_sha256": "4d2d970983c2a0d4b070bd3b76842a47a4b9c327b716ff6a61fc00ca44a753ab",
+      "report_sha256": "d08fb9cfd614dbc7562a461b0ba04312d8c97e427c85fb6571889e0fc8dce1bd"
+    },
+    "omission": {
+      "missing": [
+        "H10"
+      ],
+      "all_verified": false
+    },
+    "invalid_first": "VETO_INVALID_FIRST_REPLAY",
+    "shared_author": "VETO_SHARED_AUTHOR",
+    "first_draft": {
+      "passed": false,
+      "failures": [
+        "CONTRACT_REGRESSION"
+      ],
+      "touched": [
+        "amount.py"
+      ],
+      "receipt_sha256": "1b679d87853a6f2dd6ba3df95f9c7a2f67b7b1f3c8213b77778954e6f81ed0a7",
+      "replays": {
+        "target": {
+          "parent": {
+            "test_id": "test_target.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "MATCHED_CRASH",
+            "test_sha256": "db8d751f39cecf5f40b17468378eebe22a83c1bb7271af3a0ded7a9941fbde3f",
+            "report_sha256": "4c4ad228c088cac45e505804a513381b40b445c7141940a72d12d13a65f4be84"
+          },
+          "candidate": {
+            "test_id": "test_target.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "PASS",
+            "test_sha256": "db8d751f39cecf5f40b17468378eebe22a83c1bb7271af3a0ded7a9941fbde3f",
+            "report_sha256": "5f47e7d0bd0a445aaa7facdeaf7ebd89dd0a2d8631a4ea6ab30f65addf1030df"
+          }
+        },
+        "track_a": {
+          "parent": {
+            "test_id": "test_track_a.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "PASS",
+            "test_sha256": "486b5443f746b5d11fc912f801cef265585d61803a1b91908d480f476640c49c",
+            "report_sha256": "e96290d2dd4400d683b02e4835e1d9d82b16d1092782b59268399bfc46b818ff"
+          },
+          "candidate": {
+            "test_id": "test_track_a.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "FAILED_ASSERTION",
+            "test_sha256": "486b5443f746b5d11fc912f801cef265585d61803a1b91908d480f476640c49c",
+            "report_sha256": "2e22b367d8277db2764a05d42698261ab821acf64c7914f3d7be7de0fdce2805"
+          }
+        },
+        "track_b": {
+          "parent": {
+            "test_id": "test_track_b.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "PASS",
+            "test_sha256": "001bc93cc16b0eb0d8d49bc06c9df4fcaf94d4dfb48538b68eed679f8e7b4b0d",
+            "report_sha256": "963765a8c92720cfc74b5f144c4042fa4783a836b52c8ad5ee84e26db381f9b2"
+          },
+          "candidate": {
+            "test_id": "test_track_b.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "PASS",
+            "test_sha256": "001bc93cc16b0eb0d8d49bc06c9df4fcaf94d4dfb48538b68eed679f8e7b4b0d",
+            "report_sha256": "71806f07927bf5831c262f7ca9b6e8bf23edfe2e588fede15d0aa5cb9fd7abec"
+          }
+        }
+      }
+    },
+    "final": {
+      "passed": true,
+      "failures": [],
+      "touched": [
+        "amount.py"
+      ],
+      "receipt_sha256": "91d61cb0fc3eaebbfaed8f8ee4bd04dd15d39708381798909715ccf17b2504c8",
+      "replays": {
+        "target": {
+          "parent": {
+            "test_id": "test_target.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "MATCHED_CRASH",
+            "test_sha256": "db8d751f39cecf5f40b17468378eebe22a83c1bb7271af3a0ded7a9941fbde3f",
+            "report_sha256": "d063cef39c2e996d7ef61100fc210ccf0a2deebed2f2ded6c005018b30b228da"
+          },
+          "candidate": {
+            "test_id": "test_target.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "PASS",
+            "test_sha256": "db8d751f39cecf5f40b17468378eebe22a83c1bb7271af3a0ded7a9941fbde3f",
+            "report_sha256": "05bbbeb008f2662e675523bd1bacb320cb769dd645c1235abe2129f5765a1879"
+          }
+        },
+        "track_a": {
+          "parent": {
+            "test_id": "test_track_a.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "PASS",
+            "test_sha256": "486b5443f746b5d11fc912f801cef265585d61803a1b91908d480f476640c49c",
+            "report_sha256": "1fb4c27af758a5839f9b4f8e6732fc58b140548fd4dba9dbdaec96c0dc34f997"
+          },
+          "candidate": {
+            "test_id": "test_track_a.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "PASS",
+            "test_sha256": "486b5443f746b5d11fc912f801cef265585d61803a1b91908d480f476640c49c",
+            "report_sha256": "3e937262045484a6c041424824b93a83d6992e8a48a19e5528a4577183a5b8bd"
+          }
+        },
+        "track_b": {
+          "parent": {
+            "test_id": "test_track_b.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "PASS",
+            "test_sha256": "001bc93cc16b0eb0d8d49bc06c9df4fcaf94d4dfb48538b68eed679f8e7b4b0d",
+            "report_sha256": "f82f93fcdfd53524160716d858bc4c1dbe7d4c3827b6654261a91b8eedf7c09d"
+          },
+          "candidate": {
+            "test_id": "test_track_b.py::test_bound",
+            "runner": "pytest-junit",
+            "executed": 1,
+            "skipped": 0,
+            "status": "PASS",
+            "test_sha256": "001bc93cc16b0eb0d8d49bc06c9df4fcaf94d4dfb48538b68eed679f8e7b4b0d",
+            "report_sha256": "6061cc860a8a30c57c60ce05c1661d3489676f9636df52770a0344ca40f51998"
+          }
+        }
+      }
+    }
+  },
+  "boundaries": [
+    "Strict pack and cross-repository arguments tested with stand-ins only.",
+    "External evaluator owns the denominator and custody pins and controls author access before each handoff.",
+    "The supported crash adapter verifies Python call inputs, exception frame and a positive assertion. Go crashes do not qualify."
+  ],
+  "not_run": [
+    "Stock repositories and offline public replay bundle",
+    "Independent review",
+    "Historical access verification",
+    "Pilot",
+    "Formal evaluation"
+  ]
+}
