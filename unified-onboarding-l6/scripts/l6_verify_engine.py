@@ -1,476 +1,408 @@
 #!/usr/bin/env python3
-"""Stage 3: L6 Executable Understanding Self-Verifier & Dual-Version Code-Change Verifier.
+"""L6 tool checks. Evaluation authority, historical isolation and release are external.
 
-Two deterministic engines operating exclusively inside isolated `$TMPDIR` disposable workspaces
-(zero mutation of source repositories, zero secret exposure):
-
-1. `verify-understanding`: Answer-Key-Free Behavioral Understanding Proof
-   - Given a list of claimed business rules (`understanding_spec.json`), each carrying:
-       `id`, `claim`, `anchor_file`, `anchor_line`, `mutant_old`, `mutant_new`,
-       `test_command`, and optional `test_file_rel` + `test_file_content`.
-   - Step A (`Original-Green`): Runs `test_command` on the unmodified copy -> proves no hallucination.
-   - Step B (`Anchor-Mutant-Red`): Mutates `mutant_old -> mutant_new` at `anchor_file:anchor_line`
-     (within ±6 lines) and re-runs `test_command` -> MUST FAIL! If it stays green, flags
-     `SUPERFICIAL_TAUTOLOGY` (catching hollow assertions that don't actually test the rule).
-
-2. `verify-patch`: L6 Dual-Track, Dual-Version Isolated Code-Change Verification
-   - Materializes TWO clean `$TMPDIR` trees (`parent` and `candidate`).
-   - Enforces `--prod-only-patch` (rejects candidate diffs/overlays that tamper with test files).
-   - Overlays the exact same Track A (pre-patch blind contract: delegation, unrelated error
-     transparency, concurrency latch) + Track B (patch-aware differential) test files onto BOTH trees.
-   - Verifies:
-       * `target_cmd`: `FAIL` on `parent` (when `--expect-parent-target-fail` is set) -> `PASS` on `candidate` (`F -> P`);
-       * `contract_cmd`: `PASS` on `parent` -> `PASS` on `candidate` (`P -> P`);
-       * `gate_cmd`: `PASS` on `candidate` (architectural DAG, static parity, cross-repo `N / N-1`).
+See l6_custody for evaluator handoffs, l6_native for native test case fields,
+and tests/test_unified_suite.py for a complete synthetic invocation. A tool
+verdict never certifies a Pilot, an author, a deployment or independent QA.
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
-import uuid
-from typing import Any
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, SCRIPT_DIR)
-from snapshot_quarantine import DEFAULT_NOISE_DIRS, is_secret_name  # noqa: E402
-
-TEST_FILE_RE = re.compile(
-    r"(?:_test\.go|\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)|(?:^|/)test_[^/]+\.py|_test\.py|/__tests__/)$"
+from l6_custody import canonical, collect, pinned_json
+from l6_native import digest, relative, require, run_case
+from snapshot_quarantine import (
+    BLIND_METADATA, SOURCE_SUFFIXES, blind_exclusion, create_quarantined_snapshot,
+    file_inventory, verify_blind_snapshot,
 )
 
 
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def _error(exc):
+    return str(exc) if re.fullmatch(r"[A-Z0-9_]+", str(exc)) else "INVALID_OR_MISSING_INPUT"
 
 
-def is_test_path(rel_path: str) -> bool:
-    norm = rel_path.replace(os.sep, "/")
-    if "/__tests__/" in norm:
-        return True
-    return bool(
-        re.search(r"(_test\.go|\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)|(?:^|/)test_[^/]+\.py|_test\.py)$", norm)
-    )
+def is_test_path(path):
+    parts = path.lower().split("/")
+    return (any(re.search(r"(^|[._-])(?:tests?|testdata|testcases?|testing|specs?|fixtures?|"
+                          r"mocks?|snapshots?|goldens?|benchmarks?|stubs?|e2e|integration|"
+                          r"pytest|conftest|unittest|jest|vitest|coverage|tox|nox)(?:$|[._-])", p)
+                for p in parts)
+            or parts[-1].startswith(("test", "pytest", "conftest", "sitecustomize", "usercustomize"))
+            or parts[-1].endswith(("test.java", "tests.java", "test.cs", "test.kt", "test.php"))
+            or parts[-1] in {"pyproject.toml", "setup.cfg", "setup.py", "package.json", "go.mod",
+                             "go.sum", "go.work", "makefile", "dockerfile", "manage.py"})
 
 
-def copy_clean_sandbox(src_dir: str, dst_dir: str, link_node_modules: str | None = None) -> int:
-    """Copy clean source files into a brand-new disposable sandbox directory (atomic no-clobber)."""
-    src_abs = os.path.realpath(os.path.abspath(src_dir))
-    os.mkdir(dst_dir, 0o755)
-    copied = 0
-    for root, dirs, files in os.walk(src_abs, followlinks=False):
-        rel_d = os.path.relpath(root, src_abs)
-        rel_d = "" if rel_d == "." else rel_d.replace(os.sep, "/")
-        dirs[:] = [
-            d for d in sorted(dirs)
-            if d not in DEFAULT_NOISE_DIRS
-            and not (rel_d.endswith("static/team_agent_context") and d in ("ue", "godot"))
-        ]
-        for fn in sorted(files):
-            rel = f"{rel_d}/{fn}".lstrip("/")
-            if is_secret_name(rel):
-                continue
-            full_s = os.path.join(root, fn)
-            if os.path.islink(full_s) or not os.path.isfile(full_s):
-                continue
-            out_f = os.path.join(dst_dir, rel)
-            os.makedirs(os.path.dirname(out_f), exist_ok=True)
-            shutil.copy2(full_s, out_f)
-            copied += 1
-
-    if link_node_modules and os.path.isdir(link_node_modules):
-        nm_dst = os.path.join(dst_dir, "node_modules")
-        if not os.path.exists(nm_dst):
-            os.symlink(os.path.abspath(link_node_modules), nm_dst)
-    return copied
-
-
-def run_shell(cmd: str, cwd: str, timeout_sec: int = 180) -> dict[str, Any]:
-    t0 = time.monotonic()
-    try:
-        res = subprocess.run(
-            ["bash", "-lc", cmd],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=timeout_sec,
-        )
-        dt = round(time.monotonic() - t0, 3)
-        combined = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()
-        return {
-            "command": cmd,
-            "exit_code": res.returncode,
-            "passed": res.returncode == 0,
-            "duration_sec": dt,
-            "output_sha256": sha256_bytes(combined.encode("utf-8")),
-            "output_tail": combined[-2500:],
-        }
-    except subprocess.TimeoutExpired as exc:
-        dt = round(time.monotonic() - t0, 3)
-        return {
-            "command": cmd,
-            "exit_code": 124,
-            "passed": False,
-            "duration_sec": dt,
-            "output_sha256": sha256_bytes(str(exc).encode("utf-8")),
-            "output_tail": f"TIMEOUT after {timeout_sec}s",
-        }
-
-
-def verify_understanding(
-    repo_dir: str,
-    spec_data: dict[str, Any],
-    *,
-    link_node_modules: str | None = None,
-    timeout_sec: int = 120,
-) -> dict[str, Any]:
-    sandbox = os.path.join(tempfile.gettempdir(), f"agentbase_l6_understand_{uuid.uuid4().hex[:10]}")
-    results: list[dict[str, Any]] = []
-    try:
-        copied = copy_clean_sandbox(repo_dir, sandbox, link_node_modules=link_node_modules)
-        for rule in spec_data.get("rules", []):
-            rid = rule["id"]
-            claim = rule["claim"]
-            anc_file = rule["anchor_file"]
-            anc_line = int(rule["anchor_line"])
-            m_old = rule["mutant_old"]
-            m_new = rule["mutant_new"]
-            t_cmd = rule["test_command"]
-            tf_rel = rule.get("test_file_rel")
-            tf_content = rule.get("test_file_content")
-
-            created_tf: str | None = None
-            prev_tf_bytes: bytes | None = None
-            if tf_rel and tf_content is not None:
-                tf_abs = os.path.join(sandbox, tf_rel)
-                if os.path.isfile(tf_abs):
-                    prev_tf_bytes = open(tf_abs, "rb").read()
-                os.makedirs(os.path.dirname(tf_abs), exist_ok=True)
-                with open(tf_abs, "w", encoding="utf-8") as fh:
-                    fh.write(tf_content)
-                created_tf = tf_abs
-
-            anc_abs = os.path.join(sandbox, anc_file)
-            try:
-                if not os.path.isfile(anc_abs):
-                    results.append({
-                        "id": rid,
-                        "claim": claim,
-                        "verdict": "INVALID_ANCHOR",
-                        "reason": f"Anchor file not found: {anc_file}",
-                    })
-                    continue
-
-                orig_bytes = open(anc_abs, "rb").read()
-                orig_lines = orig_bytes.decode("utf-8", errors="replace").splitlines(keepends=True)
-                win_s = max(0, anc_line - 1 - 6)
-                win_e = min(len(orig_lines), anc_line + 6)
-                win_txt = "".join(orig_lines[win_s:win_e])
-
-                if m_old not in win_txt:
-                    results.append({
-                        "id": rid,
-                        "claim": claim,
-                        "verdict": "INVALID_ANCHOR",
-                        "reason": f"`{m_old}` not found near {anc_file}:{anc_line} (checked lines {win_s + 1}..{win_e})",
-                    })
-                    continue
-
-                # Step A: Original-Green check
-                orig_run = run_shell(t_cmd, sandbox, timeout_sec=timeout_sec)
-                if not orig_run["passed"]:
-                    results.append({
-                        "id": rid,
-                        "claim": claim,
-                        "verdict": "HALLUCINATED_OR_BROKEN",
-                        "original_run": orig_run,
-                        "mutant_run": None,
-                    })
-                    continue
-
-                # Step B: Single-point Anchor-Mutant-Red check
-                mut_win = win_txt.replace(m_old, m_new, 1)
-                mut_full = "".join(orig_lines[:win_s]) + mut_win + "".join(orig_lines[win_e:])
-                try:
-                    with open(anc_abs, "wb") as fh:
-                        fh.write(mut_full.encode("utf-8"))
-                    mut_run = run_shell(t_cmd, sandbox, timeout_sec=timeout_sec)
-                finally:
-                    with open(anc_abs, "wb") as fh:
-                        fh.write(orig_bytes)
-
-                mutant_killed = not mut_run["passed"]
-                verdict = "VERIFIED" if mutant_killed else "SUPERFICIAL_TAUTOLOGY"
-                results.append({
-                    "id": rid,
-                    "claim": claim,
-                    "anchor": f"{anc_file}:{anc_line}",
-                    "verdict": verdict,
-                    "original_pass": True,
-                    "mutant_killed": mutant_killed,
-                    "original_run": orig_run,
-                    "mutant_run": mut_run,
-                })
-            finally:
-                if created_tf:
-                    if prev_tf_bytes is not None:
-                        with open(created_tf, "wb") as fh:
-                            fh.write(prev_tf_bytes)
-                    elif os.path.exists(created_tf):
-                        os.remove(created_tf)
-
-        verified_cnt = sum(1 for r in results if r["verdict"] == "VERIFIED")
-        return {
-            "engine": "l6_verify_understanding_v4",
-            "repo": os.path.abspath(repo_dir),
-            "sandbox_files_copied": copied,
-            "total_rules": len(results),
-            "verified_rules": verified_cnt,
-            "unverified_or_rejected_rules": len(results) - verified_cnt,
-            "all_verified": verified_cnt == len(results) and len(results) > 0,
-            "results": results,
-        }
-    finally:
-        shutil.rmtree(sandbox, ignore_errors=True)
-
-
-def _apply_overlay(src_overlay: str, dst_tree: str) -> list[str]:
-    touched: list[str] = []
-    ov_abs = os.path.abspath(src_overlay)
-    for r, _, fns in os.walk(ov_abs):
-        for fn in sorted(fns):
-            full = os.path.join(r, fn)
-            rel = os.path.relpath(full, ov_abs).replace(os.sep, "/")
-            out_f = os.path.join(dst_tree, rel)
-            os.makedirs(os.path.dirname(out_f), exist_ok=True)
-            shutil.copy2(full, out_f)
-            touched.append(rel)
-    return touched
+def _production(path, allowed=None, *, parent):
+    relative(path)
+    require(not is_test_path(path), "PATCH_MODIFIED_TESTS")
+    reason = blind_exclusion(path)
+    # Only a file already vouched for in the audited parent can resolve a
+    # product/evaluation name collision. A new candidate path has no such proof.
+    require((not reason or (reason == "context_required" and (parent / path).is_file()))
+            and not any(p.startswith(".") for p in path.split("/"))
+            and Path(path).suffix.lower() in SOURCE_SUFFIXES | {".json"}
+            and (allowed is None or path in allowed), "OUTSIDE_PRODUCTION_SCOPE")
 
 
 def _parse_patch_paths(patch_text: str) -> list[str]:
-    paths: set[str] = set()
-    for m in re.finditer(r"^\+\+\+\s+(?:b/)?([^\t\n]+)", patch_text, re.M):
-        p = m.group(1).strip()
-        if p != "/dev/null":
-            paths.add(p)
+    """Only accept unambiguous Git unified diff paths. Check both sides, even on deletion."""
+    paths = set()
+    for line in patch_text.splitlines():
+        if line.startswith("diff --git "):
+            names = line[11:].split()
+            require(len(names) == 2, "AMBIGUOUS_PATCH_PATH")
+        elif line.startswith(("--- ", "+++ ")):
+            names = [line[4:].split("\t")[0]]
+        elif line.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):
+            paths.add(relative(line.split(" ", 2)[2]))
+            continue
+        elif line.startswith(("diff ", "GIT binary patch", "Binary files ")) or re.search(
+                r"^(?:(?:new|old|deleted) (?:file )?mode|index \S+) (?:120000|160000)", line):
+            raise ValueError("UNSUPPORTED_PATCH_FORMAT")
+        else:
+            continue
+        for name in names:
+            if name != "/dev/null":
+                paths.add(relative(name[2:] if name.startswith(("a/", "b/")) else name))
+    require(paths, "EMPTY_PATCH")
     return sorted(paths)
 
 
-def verify_patch_dual_version(
-    repo_dir: str,
-    *,
-    patch_file: str | None = None,
-    candidate_overlay_dir: str | None = None,
-    test_overlay_dir: str | None = None,
-    target_cmd: str,
-    contract_cmd: str,
-    gate_cmd: str | None = None,
-    prod_only_patch: bool = True,
-    expect_parent_target_fail: bool = True,
-    link_node_modules: str | None = None,
-    timeout_sec: int = 180,
-) -> dict[str, Any]:
-    if not patch_file and not candidate_overlay_dir:
-        raise ValueError("Must specify either --patch or --candidate-overlay-dir")
-
-    run_uid = uuid.uuid4().hex[:10]
-    parent_tree = os.path.join(tempfile.gettempdir(), f"agentbase_l6_parent_{run_uid}")
-    cand_tree = os.path.join(tempfile.gettempdir(), f"agentbase_l6_cand_{run_uid}")
-
-    try:
-        copy_clean_sandbox(repo_dir, parent_tree, link_node_modules=link_node_modules)
-        copy_clean_sandbox(repo_dir, cand_tree, link_node_modules=link_node_modules)
-
-        touched_prod_files: list[str] = []
-        patch_sha = ""
-        if patch_file:
-            p_bytes = open(patch_file, "rb").read()
-            patch_sha = sha256_bytes(p_bytes)
-            p_text = p_bytes.decode("utf-8", errors="replace")
-            touched_prod_files = _parse_patch_paths(p_text)
-            if prod_only_patch:
-                bad_test_edits = [p for p in touched_prod_files if is_test_path(p)]
-                if bad_test_edits:
-                    return {
-                        "engine": "l6_verify_patch_v4",
-                        "verdict": "VETO_PATCH_MODIFIED_TESTS",
-                        "promoted": False,
-                        "reason": f"Candidate patch modified test files under --prod-only-patch: {bad_test_edits}",
-                        "patch_sha256": patch_sha,
-                    }
-            ap_res = subprocess.run(
-                ["patch", "-p1", "--forward", "--batch", "-i", os.path.abspath(patch_file)],
-                cwd=cand_tree,
-                capture_output=True,
-                text=True,
-            )
-            if ap_res.returncode != 0:
-                return {
-                    "engine": "l6_verify_patch_v4",
-                    "verdict": "VETO_PATCH_APPLY_FAILED",
-                    "promoted": False,
-                    "reason": (ap_res.stdout + "\n" + ap_res.stderr).strip(),
-                    "patch_sha256": patch_sha,
-                }
-
-        if candidate_overlay_dir:
-            ov_files = _apply_overlay(candidate_overlay_dir, cand_tree)
-            touched_prod_files.extend(ov_files)
-            h = hashlib.sha256()
-            for rel in sorted(ov_files):
-                h.update(rel.encode("utf-8") + b"\0" + open(os.path.join(cand_tree, rel), "rb").read())
-            patch_sha = h.hexdigest()
-            if prod_only_patch:
-                bad_test_edits = [p for p in ov_files if is_test_path(p)]
-                if bad_test_edits:
-                    return {
-                        "engine": "l6_verify_patch_v4",
-                        "verdict": "VETO_PATCH_MODIFIED_TESTS",
-                        "promoted": False,
-                        "reason": f"Candidate overlay modified test files under --prod-only-patch: {bad_test_edits}",
-                        "patch_sha256": patch_sha,
-                    }
-
-        overlay_tests: list[str] = []
-        test_overlay_sha = ""
-        if test_overlay_dir:
-            overlay_tests = _apply_overlay(test_overlay_dir, parent_tree)
-            _apply_overlay(test_overlay_dir, cand_tree)
-            th = hashlib.sha256()
-            for rel in sorted(overlay_tests):
-                th.update(rel.encode("utf-8") + b"\0" + open(os.path.join(parent_tree, rel), "rb").read())
-            test_overlay_sha = th.hexdigest()
-
-        # Execute identical target & contract checks on BOTH parent and candidate isolated trees
-        parent_target = run_shell(target_cmd, parent_tree, timeout_sec=timeout_sec)
-        cand_target = run_shell(target_cmd, cand_tree, timeout_sec=timeout_sec)
-
-        parent_contract = run_shell(contract_cmd, parent_tree, timeout_sec=timeout_sec)
-        cand_contract = run_shell(contract_cmd, cand_tree, timeout_sec=timeout_sec)
-
-        gate_run: dict[str, Any] | None = None
-        if gate_cmd:
-            expanded_gate = gate_cmd.replace("{PARENT}", parent_tree).replace("{CANDIDATE}", cand_tree)
-            gate_run = run_shell(expanded_gate, cand_tree, timeout_sec=timeout_sec)
-
-        # Deterministic L6 Verdict Order
-        if expect_parent_target_fail and parent_target["passed"]:
-            verdict = "VETO_TARGET_NOT_REPRODUCED_ON_PARENT"
-            promoted = False
-        elif not cand_target["passed"]:
-            verdict = "VETO_TARGET_FIX_FAILED"
-            promoted = False
-        elif not parent_contract["passed"]:
-            verdict = "VETO_INVALID_CONTRACT_SUITE_ON_PARENT"
-            promoted = False
-        elif not cand_contract["passed"]:
-            verdict = "VETO_CONTRACT_REGRESSION"
-            promoted = False
-        elif gate_run is not None and not gate_run["passed"]:
-            verdict = "VETO_ARCHITECTURE_OR_CROSS_REPO_GATE_FAILED"
-            promoted = False
-        else:
-            verdict = "PROMOTE"
-            promoted = True
-
-        return {
-            "engine": "l6_verify_patch_v4",
-            "verdict": verdict,
-            "promoted": promoted,
-            "patch_sha256": patch_sha,
-            "test_overlay_sha256": test_overlay_sha,
-            "touched_production_files": sorted(set(touched_prod_files)),
-            "overlay_test_files": overlay_tests,
-            "matrix": {
-                "target_fix_F_to_P": {
-                    "parent_passed": parent_target["passed"],
-                    "candidate_passed": cand_target["passed"],
-                },
-                "contracts_P_to_P": {
-                    "parent_passed": parent_contract["passed"],
-                    "candidate_passed": cand_contract["passed"],
-                },
-                "architecture_and_n_minus_1_gate": (
-                    {"candidate_passed": gate_run["passed"]} if gate_run is not None else None
-                ),
-            },
-            "runs": {
-                "parent_target": parent_target,
-                "candidate_target": cand_target,
-                "parent_contract": parent_contract,
-                "candidate_contract": cand_contract,
-                "candidate_gate": gate_run,
-            },
-        }
-    finally:
-        shutil.rmtree(parent_tree, ignore_errors=True)
-        shutil.rmtree(cand_tree, ignore_errors=True)
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="L6 Understanding Self-Verifier & Dual-Version Patch Verifier")
-    sub = ap.add_subparsers(dest="subcmd", required=True)
-
-    p_u = sub.add_parser("verify-understanding", help="Run Original-Green + Anchor-Mutant-Red self-verification")
-    p_u.add_argument("--repo", required=True)
-    p_u.add_argument("--spec", required=True, help="JSON file defining business rules & anchor mutants")
-    p_u.add_argument("--link-node-modules", default=None)
-    p_u.add_argument("--timeout", type=int, default=120)
-    p_u.add_argument("--json-out", default=None)
-
-    p_p = sub.add_parser("verify-patch", help="Run L6 Parent vs Candidate dual-version isolated replay")
-    p_p.add_argument("--repo", required=True)
-    p_p.add_argument("--patch", default=None, help="Unified diff patch file")
-    p_p.add_argument("--candidate-overlay-dir", default=None, help="Alternative directory of modified production files")
-    p_p.add_argument("--test-overlay-dir", default=None, help="Directory of Track A + Track B test files applied to both versions")
-    p_p.add_argument("--target-cmd", required=True, help="Target defect/feature check command")
-    p_p.add_argument("--contract-cmd", required=True, help="Track A + Track B contract preservation command")
-    p_p.add_argument("--gate-cmd", default=None, help="Optional static/arch/N-1 gate command ({PARENT} & {CANDIDATE} supported)")
-    p_p.add_argument("--prod-only-patch", action="store_true", default=True)
-    p_p.add_argument("--allow-test-edits-in-patch", action="store_true")
-    p_p.add_argument("--allow-parent-target-pass", action="store_true", help="For pure refactor parity where parent also passes target")
-    p_p.add_argument("--link-node-modules", default=None)
-    p_p.add_argument("--timeout", type=int, default=180)
-    p_p.add_argument("--json-out", default=None)
-
-    args = ap.parse_args(argv)
-
-    if args.subcmd == "verify-understanding":
-        spec = json.loads(open(args.spec, encoding="utf-8").read())
-        rep = verify_understanding(
-            args.repo, spec, link_node_modules=args.link_node_modules, timeout_sec=args.timeout
-        )
-        ok = bool(rep["all_verified"])
+def _candidate(parent, candidate, material, is_diff, allowed):
+    previous = file_inventory(parent)
+    if is_diff:
+        require(len(material) == 1, "INVALID_PATCH")
+        patch = next(iter(material.values()))
+        declared = _parse_patch_paths(patch.decode())
     else:
-        rep = verify_patch_dual_version(
-            args.repo,
-            patch_file=args.patch,
-            candidate_overlay_dir=args.candidate_overlay_dir,
-            test_overlay_dir=args.test_overlay_dir,
-            target_cmd=args.target_cmd,
-            contract_cmd=args.contract_cmd,
-            gate_cmd=args.gate_cmd,
-            prod_only_patch=not args.allow_test_edits_in_patch,
-            expect_parent_target_fail=not args.allow_parent_target_pass,
-            link_node_modules=args.link_node_modules,
-            timeout_sec=args.timeout,
-        )
-        ok = bool(rep["promoted"])
+        declared = sorted(material)
+    for path in declared:
+        _production(path, allowed, parent=parent)
+    shutil.copytree(parent, candidate)
+    if is_diff:
+        # No index, Git metadata, inherited config or shell. git apply rejects
+        # unsafe paths and handles renames/deletions consistently with Git.
+        run = subprocess.run(["git", "apply", "--whitespace=nowarn", "-p1", "-"], input=patch,
+                             cwd=candidate, capture_output=True, timeout=30,
+                             env={"PATH": os.defpath, "GIT_CEILING_DIRECTORIES": str(candidate.parent),
+                                  "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull})
+        require(run.returncode == 0, "PATCH_APPLY_FAILED")
+    else:
+        for path, blob in material.items():
+            out = candidate / path
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(blob)
+    actual = file_inventory(candidate)
+    changes = sorted(p for p in previous.keys() | actual.keys() if previous.get(p) != actual.get(p))
+    for path in changes:
+        _production(path, allowed, parent=parent)
+    require(changes and set(changes).issubset(declared), "NO_CHANGE_OR_UNDECLARED_CHANGE")
+    return changes, digest(canonical(actual))
 
-    if args.json_out:
-        os.makedirs(os.path.dirname(os.path.abspath(args.json_out)), exist_ok=True)
-        with open(args.json_out, "w", encoding="utf-8") as fh:
-            json.dump(rep, fh, ensure_ascii=False, indent=2)
 
-    print(json.dumps({k: v for k, v in rep.items() if k != "runs"}, ensure_ascii=False, indent=2))
+def _parent(repo, dest, commit, manifest, label):
+    source = Path(repo).resolve()
+    if any((source / name).exists() for name in BLIND_METADATA) and not (source / ".git").exists():
+        snap = verify_blind_snapshot(source)
+        require(not commit or snap["source_commit_sha"] == commit, "STALE_SNAPSHOT")
+        require(not manifest, "POLICY_MUST_BE_APPLIED_AT_EXPORT")
+        shutil.copytree(source, dest, symlinks=True)
+    else:
+        snap = create_quarantined_snapshot(str(source), str(dest), commit=commit,
+                                           manifest_path=manifest, repo_label=label, blind_eval=True)
+    require(verify_blind_snapshot(dest) == snap, "INVALID_BLIND_SNAPSHOT")
+    for name in BLIND_METADATA:
+        (dest / name).unlink()
+    return snap
+
+
+def _contract(record):
+    authority = record["behavior_authority"]
+    require(authority in ("SPEC_CONFIRMED", "KNOWN_DEFECT", "OBSERVED_LEGACY_PENDING_CONFIRM"),
+            "INVALID_BEHAVIOR_AUTHORITY")
+    gap = record.get("uncovered_gap", record.get("uncovered_test_gap"))
+    require(isinstance(gap, str) and gap.strip() and gap == record.get("uncovered_test_gap", gap),
+            "MISSING_OR_CONFLICTING_GAP")
+    return authority
+
+
+def _run_with_tests(base, files, case, timeout):
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp) / "tree"
+        shutil.copytree(base, tree)
+        for name, blob in files.items():
+            relative(name)
+            require(is_test_path(name) and name.endswith((".py", "_test.go"))
+                    and not blind_exclusion(name), "INVALID_TEST_OVERLAY")
+            path = tree / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as out:
+                out.write(blob)
+        return run_case(tree, case, timeout)
+
+
+def _rule(parent, rule, timeout):
+    path = rule["anchor_file"]
+    _production(path, parent=parent)
+    source = (parent / path).read_bytes().decode()
+    line = rule["anchor_line"]
+    lines = source.splitlines(keepends=True)
+    require(type(line) is int and 0 < line <= len(lines), "INVALID_ANCHOR")
+    start = len("".join(lines[:line - 1]))
+    old, new = rule["mutant_old"], rule["mutant_new"]
+    require(isinstance(old, str) and old.strip() and isinstance(new, str) and old != new,
+            "INVALID_MUTATION")
+    offset = source.find(old, start)
+    require(start <= offset < start + len(lines[line - 1]) and
+            source.find(old, offset + 1, start + len(lines[line - 1])) == -1, "INVALID_ANCHOR")
+    case = dict(rule["case"], anchor_file=path, anchor_line=line)
+    require(is_test_path(case["test_id"].split("::")[0]), "INVALID_TEST_PATH")
+    require(not ("test_command" in rule or "test_command" in case), "UNTRUSTED_COMMAND")
+    require(case["failure"]["kind"] == "assertion" and case["failure"]["message"],
+            "MISSING_ASSERTION_REGISTRATION")
+    files = {}
+    if "test_file_rel" in rule:
+        name = rule["test_file_rel"]
+        require(name == case["test_id"].split("::")[0], "WRONG_TEST_OVERLAY")
+        files[name] = rule["test_file_content"].encode()
+    original = _run_with_tests(parent, files, case, timeout)
+    result = dict(original_run=original, mutant_run=None, mutant_killed=False)
+    if not original["passed"]:
+        return dict(result, verdict="HALLUCINATED_OR_BROKEN")
+    with tempfile.TemporaryDirectory() as tmp:
+        mutant = Path(tmp) / "mutant"
+        shutil.copytree(parent, mutant)
+        (mutant / path).write_bytes((source[:offset] + new + source[offset + len(old):]).encode())
+        replay = _run_with_tests(mutant, files, case, timeout)
+    result["mutant_run"] = replay
+    if replay["status"] == "MATCHED_ASSERTION":
+        return dict(result, mutant_killed=True, verdict="VERIFIED")
+    return dict(result, verdict="SUPERFICIAL_TAUTOLOGY" if replay["passed"] else "INVALID_MUTANT_FAILURE")
+
+
+def _index(records):
+    entries = {}
+    require(isinstance(records, list) and records, "EMPTY_DENOMINATOR_OR_SUBMISSION")
+    for item in records:
+        key = item["id"]
+        require(isinstance(key, str) and key.strip() and key == key.strip() and key not in entries,
+                "INVALID_OR_DUPLICATE_ID")
+        entries[key] = item
+    return entries
+
+
+def verify_understanding(repo_dir, spec_data, *, denominator_file=None, denominator_sha256=None,
+                         commit=None, manifest=None, label=None, timeout_sec=120):
+    """The external evaluator pins independent identities and registrations, never submission totals."""
+    rep = dict(engine="l6_understanding", scope="TOOL_CHECK_ONLY", all_verified=False, results=[], verified_rules=0)
+    try:
+        require(denominator_file and denominator_sha256, "MISSING_INDEPENDENT_DENOMINATOR")
+        require(not Path(denominator_file).resolve().is_relative_to(Path(repo_dir).resolve()), "DENOMINATOR_IN_SOURCE")
+        denom = pinned_json(denominator_file, denominator_sha256)
+        expected = _index(denom["rules"])
+        submitted = _index(spec_data["rules"])
+        rep.update(total_rules=len(expected), denominator_sha256=denominator_sha256,
+                   missing_ids=sorted(expected.keys() - submitted.keys()),
+                   unexpected_ids=sorted(submitted.keys() - expected.keys()))
+        require(not rep["unexpected_ids"], "UNEXPECTED_RULES")
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp) / "parent"
+            snap = _parent(repo_dir, parent, commit, manifest, label)
+            rep["snapshot"] = snap
+            require(denom["snapshot_id"] == spec_data["snapshot_id"] == snap["snapshot_id"],
+                    "STALE_SNAPSHOT")
+            for key, registration in expected.items():
+                result = {"id": key}
+                rep["results"].append(result)
+                if key not in submitted:
+                    result["verdict"] = "MISSING"
+                    continue
+                rule = submitted[key]
+                try:
+                    authority = _contract(rule)
+                    require(rule["claim"].strip() and all(
+                        canonical(rule[k]) == canonical(registration[k]) for k in
+                        ("behavior_authority", "claim", "anchor_file", "anchor_line",
+                         "mutant_old", "mutant_new", "case")), "REGISTRATION_CONFLICT")
+                    result.update(_rule(parent, rule, timeout_sec))
+                    result["behavior_authority"] = authority
+                    result["preservation_eligible"] = authority == "SPEC_CONFIRMED" and result["verdict"] == "VERIFIED"
+                except Exception as exc:
+                    result.update(verdict="INVALID_RULE", reason=_error(exc))
+        rep["verified_rules"] = sum(r["verdict"] == "VERIFIED" for r in rep["results"])
+        rep["unverified_or_rejected_rules"] = len(expected) - rep["verified_rules"]
+        rep["all_verified"] = (rep["verified_rules"] == len(expected) and
+                               all(r["behavior_authority"] != "OBSERVED_LEGACY_PENDING_CONFIRM"
+                                   for r in rep["results"]))
+    except Exception as exc:
+        rep["reason"] = _error(exc)
+    return rep
+
+
+def _bundles(materials, snapshot_id, parent):
+    pred = json.loads(next(iter(materials["prediction"].values())))
+    require(len(materials["prediction"]) == 1 and pred["snapshot_id"] == snapshot_id
+            and pred["stage"] == "prediction", "INVALID_PREDICTION")
+    require(_contract(pred) != "OBSERVED_LEGACY_PENDING_CONFIRM", "UNRESOLVED_AUTHORITY")
+    for field in ("id", "baseline", "single_change", "prediction", "forbidden_result",
+                  "source_anchor", "assertion_anchor"):
+        require(isinstance(pred[field], str) and pred[field].strip(), "MISSING_PREDICTION_FIELD")
+    suites, names, identifiers = {}, set(), set()
+    for role in ("target", "track_a", "track_b"):
+        files = materials[role].copy()
+        info = json.loads(files.pop("manifest.json"))
+        require(info["role"] == role and info["snapshot_id"] == snapshot_id
+                and info["id"] == pred["id"] and info["cases"], "MISSING_OR_STALE_TRACK")
+        if role == "target":
+            require(_contract(info) == _contract(pred), "CONFLICTING_AUTHORITY")
+            allowed = set(info["production_paths"])
+            require(allowed, "MISSING_PRODUCTION_SCOPE")
+            for path in allowed:
+                _production(path, parent=parent)
+        else:
+            require(_contract(info) == "SPEC_CONFIRMED", "UNCONFIRMED_PRESERVATION")
+        cases = info["cases"]
+        require({c["test_id"].split("::")[0] for c in cases} == set(files)
+                and not names.intersection(files), "MISSING_OR_REUSED_TEST_FILE")
+        names.update(files)
+        for case in cases:
+            require(case["test_id"] not in identifiers, "DUPLICATE_TEST_ID")
+            require("test_command" not in case, "UNTRUSTED_COMMAND")
+            identifiers.add(case["test_id"])
+            if role == "target":
+                require(case["failure"]["kind"] in ("assertion", "crash")
+                        and case["failure"]["message"], "MISSING_TARGET_REASON")
+                if case["failure"]["kind"] == "crash":
+                    require(case["failure"]["path"] in allowed, "WRONG_CRASH_SCOPE")
+            else:
+                require("failure" not in case, "INVALID_TRACK_EXPECTATION")
+        suites[role] = (files, cases)
+    return suites, allowed, pred
+
+
+def _replay(parent, candidate, suites, timeout):
+    matrix = {}
+    failures = []
+    for role, (files, cases) in suites.items():
+        matrix[role] = []
+        for case in cases:
+            left, right = [_run_with_tests(tree, files, case, timeout) for tree in (parent, candidate)]
+            expected = "PASS" if role != "target" else "MATCHED_" + case["failure"]["kind"].upper()
+            ok = (left["status"] == expected and right["status"] == "PASS"
+                  and left["test_sha256"] == right["test_sha256"])
+            matrix[role].append(dict(test_id=case["test_id"], parent=left, candidate=right,
+                                     expected_parent=expected, passed=ok))
+            if not ok:
+                if role == "target":
+                    failures.append("TARGET_NOT_REPRODUCED" if left["status"] != expected else "TARGET_FIX_FAILED")
+                else:
+                    failures.append("INVALID_PARENT_CONTRACT" if not left["passed"] else "CONTRACT_REGRESSION")
+    return dict(matrix=matrix, failures=failures, passed=not failures)
+
+
+def verify_patch_dual_version(repo_dir, *, prediction_manifest, track_a_dir, track_b_dir, target_dir,
+                              first_draft, custody, custody_sha256, patch_file=None,
+                              candidate_overlay_dir=None, timeout_sec=180, commit=None,
+                              manifest=None, label=None):
+    """Check both immutable drafts. The final draft cannot erase a failed first attempt."""
+    rep = dict(engine="l6_patch", promoted=False, first_draft={"status": "NOT_RUN"},
+               final={"status": "NOT_RUN"}, scope="TOOL_CHECK_ONLY")
+    try:
+        require(bool(patch_file) != bool(candidate_overlay_dir), "AMBIGUOUS_CANDIDATE")
+        prediction = Path(prediction_manifest)
+        require(prediction.is_file(), "INVALID_PREDICTION_PATH")
+        paths = dict(prediction=prediction, track_a=Path(track_a_dir), track_b=Path(track_b_dir),
+                     target=Path(target_dir), first_draft=Path(first_draft),
+                     final=Path(patch_file or candidate_overlay_dir))
+        require(all(paths[k].is_dir() for k in ("track_a", "track_b", "target"))
+                and paths["final"].is_file() == bool(patch_file), "INVALID_MATERIAL_PATH")
+        for path in [*paths.values(), Path(custody)]:
+            require(not path.resolve().is_relative_to(Path(repo_dir).resolve()), "MATERIAL_IN_SOURCE")
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp) / "parent"
+            snap = _parent(repo_dir, parent, commit, manifest, label)
+            rep["snapshot"] = snap
+            materials, events = collect(paths, custody, custody_sha256, snap["snapshot_id"])
+            rep.update(custody_sha256=custody_sha256, seals=events)
+            suites, allowed, pred = _bundles(materials, snap["snapshot_id"], parent)
+            rep["prediction_sha256"] = digest(next(iter(materials["prediction"].values())))
+            rep["behavior_authority"] = _contract(pred)
+            rep["uncovered_gap"] = pred.get("uncovered_gap", pred.get("uncovered_test_gap"))
+            for stage in ("first_draft", "final"):
+                tree = Path(tmp) / stage
+                result = rep[stage]
+                changed, tree_sha = _candidate(parent, tree, materials[stage], paths[stage].is_file(), allowed)
+                result.update(status="EXECUTED", touched_production_files=changed, tree_sha256=tree_sha,
+                              patch_sha256=next(e["sha256"] for e in events if e["role"] == stage))
+                result.update(_replay(parent, tree, suites, timeout_sec))
+                result["prediction_sha256"] = rep["prediction_sha256"]
+                result["receipt_sha256"] = digest(canonical(result))
+            # Refuse drift including re-permissioning while tests were running.
+            collect(paths, custody, custody_sha256, snap["snapshot_id"])
+        # An invalid execution (timeout, skip, missing report, etc.) cannot
+        # be replaced with a later draft. A valid first-draft regression is
+        # independently retained even when the final draft corrects it.
+        require(all(entry[side]["status"] != "INVALID"
+                    for group in rep["first_draft"]["matrix"].values()
+                    for entry in group for side in ("parent", "candidate")), "INVALID_FIRST_REPLAY")
+        rep["promoted"] = rep["final"]["passed"]
+        rep["verdict"] = "TOOL_PASS" if rep["promoted"] else "VETO_" + rep["final"]["failures"][0]
+    except Exception as exc:
+        rep.update(verdict="VETO_" + _error(exc), reason=_error(exc))
+    return rep
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="subcmd", required=True)
+    understanding = sub.add_parser("verify-understanding")
+    understanding.add_argument("--spec", required=True)
+    understanding.add_argument("--denominator", dest="denominator_file", required=True)
+    understanding.add_argument("--denominator-sha256", required=True, help="Independent evaluator pin")
+    patch = sub.add_parser("verify-patch")
+    for flag in ("prediction-manifest", "track-a-dir", "track-b-dir", "target-dir",
+                 "first-draft", "custody", "custody-sha256"):
+        patch.add_argument("--" + flag, required=True)
+    group = patch.add_mutually_exclusive_group(required=True)
+    group.add_argument("--patch", dest="patch_file")
+    group.add_argument("--candidate-overlay-dir")
+    for cmd in (understanding, patch):
+        cmd.add_argument("--repo", required=True, dest="repo_dir")
+        cmd.add_argument("--commit")
+        cmd.add_argument("--manifest")
+        cmd.add_argument("--label")
+        cmd.add_argument("--timeout", type=float, default=120, dest="timeout_sec")
+        cmd.add_argument("--json-out")
+    kwargs = vars(parser.parse_args(argv))
+    output = kwargs.pop("json_out")
+    if kwargs.pop("subcmd") == "verify-understanding":
+        spec = Path(kwargs.pop("spec"))
+        try:
+            require(not spec.samefile(kwargs["denominator_file"]), "SHARED_DENOMINATOR")
+            rep = verify_understanding(spec_data=json.loads(spec.read_bytes()), **kwargs)
+        except (ValueError, OSError) as exc:
+            rep = dict(all_verified=False, reason=_error(exc))
+        ok = rep["all_verified"]
+    else:
+        rep = verify_patch_dual_version(**kwargs)
+        ok = rep["promoted"]
+    payload = json.dumps(rep, ensure_ascii=False, indent=2)
+    if output:
+        dest = Path(output)
+        require(not dest.resolve().is_relative_to(Path(kwargs["repo_dir"]).resolve()), "OUTPUT_IN_SOURCE")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("x") as stream:
+            stream.write(payload + "\n")
+    print(payload)
     return 0 if ok else 1
 
 

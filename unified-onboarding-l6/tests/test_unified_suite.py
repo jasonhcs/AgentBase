@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import difflib
+import time
 import os
 import subprocess
 import sys
@@ -13,6 +15,8 @@ SUITE_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = SUITE_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from l6_native import digest, run_case  # noqa: E402
+from l6_custody import freeze  # noqa: E402
 import extract_v4  # noqa: E402
 import l6_verify_engine  # noqa: E402
 import snapshot_quarantine  # noqa: E402
@@ -166,158 +170,461 @@ def test_cross_repo_n_minus_1_breaking_vs_additive(tmp_path: Path) -> None:
     assert any("N_MINUS_1_BREAKING_CA_ROUTE_REMOVED" in b for b in breaks)
 
 
-def test_l6_understanding_self_verification_and_dual_version_patch_replay(tmp_path: Path) -> None:
-    repo = tmp_path / "mini_service"
+
+# All controls below use disposable synthetic fixtures. No stock answers or hidden tasks.
+
+
+PARENT = 'def amount(x):\n    if x > 9:\n        raise OverflowError("limit")\n    return x\n'
+FINAL = PARENT.replace('raise OverflowError("limit")', 'return 0')
+FIRST = FINAL.replace("x > 9", "x >= 9")
+AUTHORITY = {"behavior_authority": "SPEC_CONFIRMED", "uncovered_gap": "upper boundary"}
+
+
+def _source(tmp):
+    repo = tmp / "src"
     repo.mkdir()
-    # Parent code has a bug: overflow integer PK crashes instead of returning ValueError("does_not_exist"),
-    # while custom lookup_hook exceptions (like RuntimeError("db_date_overflow")) propagate out untouched.
-    (repo / "relations.py").write_text(
-        "MAX_PK = 2147483647\n\n"
-        "def resolve_relation(pk_val, lookup_fn, is_admin=False):\n"
-        "    if not is_admin and pk_val < 0:\n"
-        "        raise PermissionError('negative_reserved_for_admin')\n"
-        "    return lookup_fn(pk_val)\n",
-        encoding="utf-8",
-    )
+    (repo / "amount.py").write_text(PARENT)
+    (repo / "test_native.py").write_text("def test_existing():\n    assert 1 + 1 == 2\n")
+    snapshot = tmp / "frozen"
+    meta = snapshot_quarantine.create_quarantined_snapshot(repo, snapshot, blind_eval=True)
+    return repo, snapshot, meta["snapshot_id"]
 
-    # 1. Test `verify-understanding` with 3 rules:
-    #    - R1: Real guard rule + strong assertion -> VERIFIED
-    #    - R2: Hallucinated rule -> HALLUCINATED_OR_BROKEN
-    #    - R3: Tautological hollow test (Greenstand-style superficial check) -> SUPERFICIAL_TAUTOLOGY
-    spec = {
-        "rules": [
-            {
-                "id": "R1-REAL",
-                "claim": "Non-admin negative pk_val raises PermissionError",
-                "anchor_file": "relations.py",
-                "anchor_line": 4,
-                "mutant_old": "if not is_admin and pk_val < 0:",
-                "mutant_new": "if False and not is_admin and pk_val < 0:",
-                "test_file_rel": "test_char_r1.py",
-                "test_file_content": (
-                    "import pytest\nfrom relations import resolve_relation\n"
-                    "def test_non_admin_neg():\n"
-                    "    with pytest.raises(PermissionError):\n"
-                    "        resolve_relation(-1, lambda x: x, is_admin=False)\n"
-                ),
-                "test_command": "pytest -q test_char_r1.py",
-            },
-            {
-                "id": "R2-HALLUCINATION",
-                "claim": "Hallucinated claim that pk_val == 0 raises KeyError",
-                "anchor_file": "relations.py",
-                "anchor_line": 4,
-                "mutant_old": "if not is_admin and pk_val < 0:",
-                "mutant_new": "if False:",
-                "test_file_rel": "test_char_r2.py",
-                "test_file_content": (
-                    "import pytest\nfrom relations import resolve_relation\n"
-                    "def test_zero_key_err():\n"
-                    "    with pytest.raises(KeyError):\n"
-                    "        resolve_relation(0, lambda x: x)\n"
-                ),
-                "test_command": "pytest -q test_char_r2.py",
-            },
-            {
-                "id": "R3-HOLLOW",
-                "claim": "Superficial test that never exercises negative pk guard",
-                "anchor_file": "relations.py",
-                "anchor_line": 4,
-                "mutant_old": "if not is_admin and pk_val < 0:",
-                "mutant_new": "if False:",
-                "test_file_rel": "test_char_r3.py",
-                "test_file_content": (
-                    "from relations import resolve_relation\n"
-                    "def test_happy_only():\n"
-                    "    assert resolve_relation(5, lambda x: x * 2) == 10\n"
-                ),
-                "test_command": "pytest -q test_char_r3.py",
-            },
-        ]
-    }
-    u_rep = l6_verify_engine.verify_understanding(str(repo), spec)
-    verdicts = {r["id"]: r["verdict"] for r in u_rep["results"]}
-    assert verdicts == {
-        "R1-REAL": "VERIFIED",
-        "R2-HALLUCINATION": "HALLUCINATED_OR_BROKEN",
-        "R3-HOLLOW": "SUPERFICIAL_TAUTOLOGY",
-    }
 
-    # 2. Test `verify-patch` Dual-Version Replay:
-    #    Overlay contains:
-    #      - `test_target.py`: pk_val > MAX_PK should raise ValueError("does_not_exist") instead of OverflowError
-    #      - `test_track_a_contract.py`: downstream `lookup_fn` raising unrelated `OverflowError("date_calc_overflow")`
-    #        for a valid PK=2 MUST NOT be swallowed into ValueError("does_not_exist")! (Exact L6 Section 9 failure mode!)
-    test_ov = tmp_path / "test_overlay"
-    test_ov.mkdir()
-    (test_ov / "test_target.py").write_text(
-        "import pytest\nfrom relations import MAX_PK, resolve_relation\n"
-        "def c_db(pk):\n"
-        "    if pk > MAX_PK:\n"
-        "        raise OverflowError('sqlite int64 overflow')\n"
-        "    return {'id': pk}\n"
-        "def test_overflow_pk_returns_does_not_exist():\n"
-        "    with pytest.raises(ValueError, match='does_not_exist'):\n"
-        "        resolve_relation(MAX_PK + 100, c_db)\n",
-        encoding="utf-8",
-    )
-    (test_ov / "test_track_a_contract.py").write_text(
-        "import pytest\nfrom relations import resolve_relation\n"
-        "def date_overflow_filter(pk):\n"
-        "    assert pk == 2\n"
-        "    raise OverflowError('date_max_plus_one_day')\n"
-        "def test_unrelated_downstream_overflow_not_masked():\n"
-        "    with pytest.raises(OverflowError, match='date_max_plus_one_day'):\n"
-        "        resolve_relation(2, date_overflow_filter)\n"
-        "def test_admin_guard_preserved():\n"
-        "    with pytest.raises(PermissionError):\n"
-        "        resolve_relation(-1, lambda x: x, is_admin=False)\n",
-        encoding="utf-8",
-    )
+def _rule(rule_id="H10"):
+    return dict(AUTHORITY, id=rule_id, claim="value at the limit is unchanged",
+                anchor_file="amount.py", anchor_line=4, mutant_old="return x", mutant_new="return x - 1",
+                test_file_rel="test_bound.py",
+                test_file_content="from amount import amount\ndef test_edge():\n    got = amount(9)\n    assert got == 9\n",
+                case=dict(test_id="test_bound.py::test_edge", assertion_line=4,
+                          failure=dict(kind="assertion", message="assert 8 == 9")))
 
-    # Draft 1 (Defective, like L6 r18/Y1): wraps `lookup_fn(pk_val)` in `try...except OverflowError` -> masks date overflow!
-    bad_cand = tmp_path / "bad_cand"
-    bad_cand.mkdir()
-    (bad_cand / "relations.py").write_text(
-        "MAX_PK = 2147483647\n\n"
-        "def resolve_relation(pk_val, lookup_fn, is_admin=False):\n"
-        "    if not is_admin and pk_val < 0:\n"
-        "        raise PermissionError('negative_reserved_for_admin')\n"
-        "    try:\n"
-        "        return lookup_fn(pk_val)\n"
-        "    except OverflowError:\n"
-        "        raise ValueError('does_not_exist')\n",
-        encoding="utf-8",
-    )
-    rep_bad = l6_verify_engine.verify_patch_dual_version(
-        str(repo),
-        candidate_overlay_dir=str(bad_cand),
-        test_overlay_dir=str(test_ov),
-        target_cmd="pytest -q test_target.py",
-        contract_cmd="pytest -q test_track_a_contract.py",
-    )
-    assert rep_bad["promoted"] is False
-    assert rep_bad["verdict"] == "VETO_CONTRACT_REGRESSION"
 
-    # Final Candidate (Clean): validates `pk_val > MAX_PK` BEFORE calling `lookup_fn`, leaving downstream exceptions transparent!
-    good_cand = tmp_path / "good_cand"
-    good_cand.mkdir()
-    (good_cand / "relations.py").write_text(
-        "MAX_PK = 2147483647\n\n"
-        "def resolve_relation(pk_val, lookup_fn, is_admin=False):\n"
-        "    if not is_admin and pk_val < 0:\n"
-        "        raise PermissionError('negative_reserved_for_admin')\n"
-        "    if pk_val > MAX_PK:\n"
-        "        raise ValueError('does_not_exist')\n"
-        "    return lookup_fn(pk_val)\n",
-        encoding="utf-8",
+def _understand(tmp, rules, submitted=None):
+    _, snapshot, sid = _source(tmp)
+    denom = tmp / "denominator.json"
+    registered = [{k: v for k, v in r.items() if k not in ("test_file_rel", "test_file_content")} for r in rules]
+    denom.write_text(json.dumps(dict(snapshot_id=sid, rules=registered)))
+    denom.chmod(0o600)
+    return l6_verify_engine.verify_understanding(
+        snapshot, dict(snapshot_id=sid, rules=rules if submitted is None else submitted),
+        denominator_file=denom, denominator_sha256=digest(denom.read_bytes()), timeout_sec=40)
+
+
+def test_p0_1_positive_mutation_and_tautology(tmp_path):
+    hollow = dict(_rule("hollow"), mutant_old="x > 9", mutant_new="x > 10", anchor_line=2)
+    rep = _understand(tmp_path, [_rule(), hollow])
+    assert [r["verdict"] for r in rep["results"]] == ["VERIFIED", "SUPERFICIAL_TAUTOLOGY"], rep
+    assert rep["results"][0]["mutant_run"]["status"] == "MATCHED_ASSERTION"
+    assert not rep["all_verified"]
+
+
+@pytest.mark.parametrize("mutation,reason", [
+    ("return (", "COLLECTION_OR_ENVIRONMENT_ERROR"),
+    ("import nonexistent_fixture", "WRONG_FAILURE_REASON"),
+    ("raise RuntimeError('assert 8 == 9')", "WRONG_ASSERTION_LOCATION"),
+    ("return x - 2", "WRONG_FAILURE_REASON"),
+])
+def test_p0_1_wrong_reason_is_not_a_kill(tmp_path, mutation, reason):
+    rep = _understand(tmp_path, [dict(_rule(), mutant_new=mutation)])
+    assert not rep["all_verified"]
+    assert rep["results"][0]["mutant_run"]["reason"] == reason, rep
+
+
+@pytest.mark.parametrize("body,timeout,reason", [
+    ("import time; time.sleep(10)", 0.6, "TIMEOUT"),
+    ("import pytest; pytest.skip()", 10, "SKIPPED"),
+    ("return", 10, "ASSERTION_NOT_EXECUTED"),
+    ("import nonexistent_fixture", 10, "WRONG_FAILURE_REASON"),
+])
+def test_p0_2_timeout_skip_or_empty(tmp_path, body, timeout, reason):
+    (tmp_path / "test_a.py").write_text(f"def test_run():\n    {body}\n    assert 1 + 1 == 2\n")
+    result = run_case(tmp_path, dict(test_id="test_a.py::test_run", assertion_line=3), timeout)
+    assert result["status"] == "INVALID" and result["reason"] == reason, result
+
+
+def test_p0_2_no_tests_wrong_id(tmp_path):
+    (tmp_path / "test_a.py").write_text("def test_old():\n    assert 1 + 1 == 2\n")
+    case = dict(test_id="test_a.py::test_new", assertion_line=2)
+    result = run_case(tmp_path, case, 10)
+    assert result["executed"] == 0 and result["status"] == "INVALID", result
+
+
+@pytest.mark.parametrize("bad", [
+    "--- a/test_native.py\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-def test_existing():\n-    assert 1 + 1 == 2\n",
+    "diff --git a/test_native.py b/amount.py\nrename from test_native.py\nrename to amount.py\n",
+    "copy from fixtures/input.json\ncopy to amount.py\n",
+    "--- /dev/null\n+++ b/__tests__/new.ts\n",
+    "--- a/pytest.ini\n+++ b/pytest.ini\n",
+    "--- a/amount.py\n+++ b/conftest.py\n",
+])
+def test_p0_3_protected_patch_paths(tmp_path, bad):
+    _, snap, _ = _source(tmp_path)
+    with pytest.raises(ValueError, match="PATCH_MODIFIED_TESTS"):
+        l6_verify_engine._candidate(snap, tmp_path / "cand", {"p": bad.encode()}, True, {"amount.py"})
+    assert (snap / "test_native.py").exists()
+
+
+def test_p0_3_final_inventory_check(tmp_path, monkeypatch):
+    _, snap, _ = _source(tmp_path)
+    patch = _diff(FINAL)
+    # Simulate a header parser omission, exercise the independent on-disk check.
+    monkeypatch.setattr(l6_verify_engine, "_parse_patch_paths", lambda _: ["amount.py"])
+    deletion = "--- a/test_native.py\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-def test_existing():\n-    assert 1 + 1 == 2\n"
+    with pytest.raises(ValueError, match="PATCH_MODIFIED_TESTS"):
+        l6_verify_engine._candidate(snap, tmp_path / "candidate", {"p": (patch + deletion).encode()},
+                                    True, {"amount.py"})
+
+
+def test_p0_4_h10_omission_and_independent_pin(tmp_path):
+    public = _rule("visible")
+    rep = _understand(tmp_path, [public, _rule("H10")], [public])
+    assert rep["verified_rules"] == 1 and rep["missing_ids"] == ["H10"] and not rep["all_verified"], rep
+    assert rep["results"][1]["verdict"] == "MISSING"
+    denom = tmp_path / "denominator.json"
+    pin = digest(denom.read_bytes())
+    denom.write_text("{}")
+    bad = l6_verify_engine.verify_understanding(tmp_path / "src", {}, denominator_file=denom, denominator_sha256=pin)
+    assert not bad["all_verified"] and bad["reason"] == "EXTERNAL_PIN_MISMATCH"
+
+
+@pytest.mark.parametrize("case", ["empty", "duplicate", "conflict", "gap", "pending"])
+def test_p0_4_denominator_fail_closed(tmp_path, case):
+    r = _rule()
+    if case == "pending":
+        r["behavior_authority"] = "OBSERVED_LEGACY_PENDING_CONFIRM"
+    records = {"empty": [], "duplicate": [r, r]}.get(case, [r])
+    submitted = {"conflict": [dict(r, claim="different")], "gap": [dict(r, uncovered_test_gap="other")]}.get(case)
+    result = _understand(tmp_path, records, submitted)
+    assert not result["all_verified"], result
+    if case == "pending":
+        assert not result["results"][0]["preservation_eligible"]
+
+
+def _diff(source):
+    return "".join(difflib.unified_diff(PARENT.splitlines(True), source.splitlines(True),
+                                        fromfile="a/amount.py", tofile="b/amount.py"))
+
+
+def _bundle(tmp, *, crash_changes=None, mix=False, first_source=FIRST, final=FINAL, crash=True, old_b=False):
+    repo, snap, sid = _source(tmp)
+    events = []
+
+    def seal(role, uid, files, single=None):
+        # The synthetic evaluator runs as root. Only these new disposable inboxes
+        # are assigned numeric fixture owners. No users, services or groups created.
+        time.sleep(0.02)
+        folder = tmp / role
+        folder.mkdir(mode=0o700)
+        for name, body in files.items():
+            path = folder / name
+            path.write_text(body)
+            path.chmod(0o600)
+            if old_b and role == "track_b":
+                os.utime(path, (1, 1))
+            os.chown(path, uid, -1)
+        os.chown(folder, uid, -1)
+        target = folder / single if single else folder
+        events.append(freeze(role, target))
+        return target
+
+    common = dict(AUTHORITY, snapshot_id=sid, id="bounds")
+    failure = dict(kind="crash", exception="OverflowError", message="limit", path="amount.py",
+                   line=3, function="amount", inputs={"x": 10})
+    failure.update(crash_changes or {})
+    if not crash:
+        failure = dict(kind="assertion", message="assert 7 == 0")
+
+    def suite(role, uid, x, want):
+        name = f"test_{role}.py"
+        case = dict(test_id=f"{name}::test_bound", assertion_line=4)
+        info = dict(common, role=role, cases=[case])
+        if role == "target":
+            info["production_paths"] = ["amount.py"]
+            case["failure"] = failure
+        return seal(role, uid, {"manifest.json": json.dumps(info), name: (
+            f"from amount import amount\ndef test_bound():\n    got = amount({x})\n    assert got == {want}\n")})
+
+    target = suite("target", 60001, 10 if crash else 7, 0)
+    pred = dict(common, stage="prediction", baseline="raises above limit", single_change="return zero",
+                prediction="zero above limit", forbidden_result="changing lower range",
+                source_anchor="amount.py:3", assertion_anchor="test_native.py:2")
+    prediction = seal("prediction", 60002, {"manifest.json": json.dumps(pred)}, "manifest.json")
+    a = suite("track_a", 60003, 9, 9)
+    first = seal("first_draft", 60002, {"amount.py": first_source})
+    b = suite("track_b", 60003 if mix else 60004, 8, 8)
+    patch = seal("final", 60002, {"change.diff": _diff(final)}, "change.diff")
+    ledger = tmp / "custody.json"
+    ledger.write_text(json.dumps(dict(snapshot_id=sid, events=events)))
+    ledger.chmod(0o600)
+    return dict(repo_dir=snap, prediction_manifest=prediction, target_dir=target,
+                track_a_dir=a, track_b_dir=b, first_draft=first, patch_file=patch,
+                custody=ledger, custody_sha256=digest(ledger.read_bytes()))
+
+
+@pytest.mark.parametrize("violation,reason", [
+    ("same_dir", "OVERLAPPING_ROLES"), ("shared_uid", "SHARED_AUTHOR"),
+    ("prediction_mix", "OVERLAPPING_ROLES"), ("moved", "STALE_OR_MIXED_SEAL"),
+    ("readable", "SHARED_READ_ACCESS"), ("tamper", "STALE_OR_MIXED_SEAL"),
+    ("wrong_order", "INVALID_FREEZE_ORDER"), ("read_scope", "STALE_OR_MIXED_SEAL"),
+    ("backdate", "INVALID_FREEZE_TIME"), ("premature_b", "OUT_OF_ORDER_MATERIAL"),
+    ("missing", "INVALID_MATERIAL_PATH"),
+])
+def test_p0_5_track_separation_and_authority(tmp_path, violation, reason):
+    kwargs = _bundle(tmp_path, mix=violation == "shared_uid", old_b=violation == "premature_b")
+    a = kwargs["track_a_dir"]
+    if violation == "same_dir":
+        kwargs["track_b_dir"] = a
+    if violation == "prediction_mix":
+        kwargs["prediction_manifest"] = a / "manifest.json"
+    if violation == "moved":
+        kwargs["track_a_dir"] = a.rename(tmp_path / "moved")
+    if violation == "readable":
+        a.chmod(0o755)
+    if violation == "tamper":
+        (a / "test_track_a.py").write_text("pass")
+    if violation == "missing":
+        kwargs["track_b_dir"] = tmp_path / "absent"
+    if violation in ("wrong_order", "read_scope", "backdate"):
+        ledger = kwargs["custody"]
+        data = json.loads(ledger.read_text())
+        events = data["events"]
+        if violation == "wrong_order":
+            events[3], events[4] = events[4], events[3]
+        if violation == "read_scope":
+            events[4]["read_scope"].append("track_a")
+        if violation == "backdate":
+            events[2]["sealed_ns"] = events[0]["sealed_ns"]
+        ledger.write_text(json.dumps(data))
+        kwargs["custody_sha256"] = digest(ledger.read_bytes())
+    rep = l6_verify_engine.verify_patch_dual_version(**kwargs)
+    assert not rep["promoted"] and rep["reason"] == reason, rep
+    assert rep["first_draft"]["status"] == "NOT_RUN"
+
+
+def test_p0_6_blind_source_and_audit(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "credential_checker.py").write_text("pass\n")
+    for name in ["gcp-credentials.json", "PROD_SECRET.yaml", ".env", "answers.md", "AGENTS.md", "old-map.md"]:
+        (src / name).write_text("synthetic-excluded")
+    snap = tmp_path / "blind"
+    meta = snapshot_quarantine.create_quarantined_snapshot(src, snap, blind_eval=True)
+    assert meta["detected_sensitive_file_count"] == 3
+    assert set(snapshot_quarantine.file_inventory(snap)) == set(snapshot_quarantine.BLIND_METADATA) | {"credential_checker.py"}
+    assert "synthetic-excluded" not in str(meta)
+    (src / "node_modules").symlink_to("../outside")
+    with pytest.raises(PermissionError, match="SYMLINK_ESCAPE_BLOCKED"):
+        l6_verify_engine._parent(src, tmp_path / "blocked", None, None, None)
+    (snap / "leakage_audit.json").unlink()
+    with pytest.raises(FileNotFoundError):
+        l6_verify_engine._parent(snap, tmp_path / "no_audit", None, None, None)
+
+
+def test_positive_target_crash_and_dual_track_cli(tmp_path):
+    kwargs = _bundle(tmp_path)
+    output = tmp_path / "result.json"
+    argv = ["verify-patch", "--json-out", str(output)]
+    for key, value in kwargs.items():
+        flag = {"repo_dir": "repo", "patch_file": "patch"}.get(key, key.replace("_", "-"))
+        argv.extend(["--" + flag, str(value)])
+    rc = l6_verify_engine.main(argv)
+    rep = json.loads(output.read_text())
+    assert rc == 0 and rep["promoted"], rep
+    assert rep["first_draft"]["failures"] == ["CONTRACT_REGRESSION"]
+    assert rep["first_draft"]["receipt_sha256"] != rep["final"]["receipt_sha256"]
+    assert rep["final"]["prediction_sha256"] == digest(kwargs["prediction_manifest"].read_bytes())
+    assert rep["final"]["passed"] and rep["final"]["touched_production_files"] == ["amount.py"]
+    for stage in ("first_draft", "final"):
+        matrix = rep[stage]["matrix"]
+        assert matrix["target"][0]["parent"]["status"] == "MATCHED_CRASH"
+        assert matrix["target"][0]["candidate"]["status"] == "PASS"
+        for role in ("target", "track_a", "track_b"):
+            entry = matrix[role][0]
+            assert entry["candidate"]["test_sha256"] == entry["parent"]["test_sha256"]
+            assert all(entry[side]["executed"] == 1 and not entry[side]["skipped"] and
+                       entry[side]["report_sha256"] for side in ("candidate", "parent"))
+    assert (tmp_path / "src/amount.py").read_text() == PARENT
+    snapshot_quarantine.verify_blind_snapshot(kwargs["repo_dir"])
+
+
+@pytest.mark.parametrize("override", [{"inputs": {"x": 8}}, {"line": 4}, {"path": "other.py"},
+                                       {"exception": "ValueError"}, {"message": "different"}])
+def test_target_crash_must_match_registration(tmp_path, override):
+    kwargs = _bundle(tmp_path, crash_changes=override)
+    target = kwargs["target_dir"]
+    case = json.loads((target / "manifest.json").read_text())["cases"][0]
+    result = l6_verify_engine._run_with_tests(kwargs["repo_dir"],
+        {"test_target.py": (target / "test_target.py").read_bytes()}, case, 10)
+    assert result["status"] == "INVALID", result
+
+
+def test_go_json_native_mutant_and_compile_failure(tmp_path):
+    repo = tmp_path / "go"
+    repo.mkdir()
+    (repo / "go.mod").write_text("module example.invalid/unit\n\ngo 1.22\n")
+    (repo / "n.go").write_text("package unit\nfunc N() int { return 2 }\n")
+    sid = snapshot_quarantine.create_quarantined_snapshot(repo, tmp_path / "base", blind_eval=True)["snapshot_id"]
+    test = ('package unit\nimport "testing"\nfunc TestCount(t *testing.T) {\n'
+            ' if got := N(); got != 2 {\n  t.Fatalf("got %d want 2", got)\n }\n}\n')
+    item = dict(AUTHORITY, id="count", claim="N returns two", anchor_file="n.go", anchor_line=2,
+                mutant_old="return 2", mutant_new="return 1", test_file_rel="n_test.go", test_file_content=test,
+                case=dict(test_id="n_test.go::TestCount", assertion_line=5,
+                          failure=dict(kind="assertion", message="got 1 want 2")))
+    denom = tmp_path / "go-denom.json"
+    denom.write_text(json.dumps(dict(snapshot_id=sid, rules=[{k: v for k, v in item.items()
+                                                            if k != "test_file_content"}])))
+    denom.chmod(0o600)
+    result = l6_verify_engine.verify_understanding(
+        repo, dict(snapshot_id=sid, rules=[item]), denominator_file=denom,
+        denominator_sha256=digest(denom.read_bytes()), timeout_sec=90)
+    assert result["all_verified"], result
+    assert result["results"][0]["mutant_run"]["status"] == "MATCHED_ASSERTION"
+    (repo / "n.go").write_text("package unit\nfunc N() int { return unknown }\n")
+    (repo / "n_test.go").write_text(test)
+    compile_failure = run_case(repo, item["case"], 90)
+    assert compile_failure["status"] == "INVALID" and compile_failure["executed"] == 0, compile_failure
+    (repo / "n.go").write_text("package unit\nfunc N() int { return 0 }\n")
+    for source, reason in ((test, "WRONG_FAILURE_REASON"),
+                           (test.replace("TestCount", "TestOther"), "EMPTY_OR_WRONG_TEST_ID"),
+                           (test.replace(" if got", " t.Skip(); if got"), "SKIPPED")):
+        (repo / "n_test.go").write_text(source)
+        run = run_case(repo, item["case"], 90)
+        assert run["status"] == "INVALID" and run["reason"] == reason, run
+
+
+def test_p0_1_real_assertion_target_replay(tmp_path):
+    changed = PARENT.replace("return x", "return 0 if x == 7 else x")
+    kwargs = _bundle(tmp_path, first_source=changed, final=changed, crash=False)
+    rep = l6_verify_engine.verify_patch_dual_version(**kwargs)
+    assert rep["promoted"], rep
+    for stage in ["first_draft", "final"]:
+        assert rep[stage]["matrix"]["target"][0]["parent"]["status"] == "MATCHED_ASSERTION"
+
+
+def test_p0_1_unexecuted_anchor(tmp_path):
+    rule = dict(_rule(), anchor_line=3, mutant_old='raise OverflowError("limit")', mutant_new="return 0")
+    rep = _understand(tmp_path, [rule])
+    assert not rep["all_verified"]
+    assert rep["results"][0]["original_run"]["reason"] == "MUTATION_SITE_NOT_EXECUTED", rep
+
+
+def test_p0_1_invalid_first_replay_stays_invalid(tmp_path):
+    kwargs = _bundle(tmp_path, first_source="def amount(:\n")
+    rep = l6_verify_engine.verify_patch_dual_version(**kwargs)
+    assert not rep["promoted"] and rep["reason"] == "INVALID_FIRST_REPLAY", rep
+    assert rep["first_draft"]["failures"] and rep["final"]["passed"]
+
+
+def test_p0_2_runtime_cannot_read_adjacent_material(tmp_path):
+    (tmp_path / "other").write_text("outside")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "test_visibility.py").write_text(
+        "from pathlib import Path\nimport os\ndef test_closed():\n"
+        f"    assert not Path({str(tmp_path / 'other')!r}).exists()\n"
+        "    assert not Path('/work/.git').exists()\n"
+        "    assert not os.getenv('PYTHONPATH')\n"
+        "    assert not os.access('/work/test_visibility.py', os.W_OK)\n"
     )
-    rep_good = l6_verify_engine.verify_patch_dual_version(
-        str(repo),
-        candidate_overlay_dir=str(good_cand),
-        test_overlay_dir=str(test_ov),
-        target_cmd="pytest -q test_target.py",
-        contract_cmd="pytest -q test_track_a_contract.py",
-    )
-    assert rep_good["promoted"] is True
-    assert rep_good["verdict"] == "PROMOTE"
+    result = run_case(tree, dict(test_id="test_visibility.py::test_closed", assertion_line=7), 10)
+    assert result["status"] == "PASS", result
+
+
+def test_p0_3_overlay_and_unregistered_path(tmp_path):
+    _, snap, _ = _source(tmp_path)
+    for name, reason in (("tests/sneak.py", "PATCH_MODIFIED_TESTS"), ("sitecustomize.py", "PATCH_MODIFIED_TESTS"),
+                         ("setup.cfg", "PATCH_MODIFIED_TESTS"), ("new.py", "OUTSIDE_PRODUCTION_SCOPE")):
+        with pytest.raises(ValueError, match=reason):
+            l6_verify_engine._candidate(snap, tmp_path / "cand", {name: b"pass"}, False, {"amount.py"})
+
+
+def test_p0_4_untrusted_or_stale_denominator(tmp_path):
+    _, snap, sid = _source(tmp_path)
+    law = _rule()
+    authority = tmp_path / "evaluator.json"
+    authority.write_text(json.dumps(dict(snapshot_id="expired", rules=[law])))
+    authority.chmod(0o644)
+    for mode, reason in ((0o644, "UNPROTECTED_EVALUATOR_FILE"), (0o600, "STALE_SNAPSHOT")):
+        authority.chmod(mode)
+        rep = l6_verify_engine.verify_understanding(snap, dict(snapshot_id=sid, rules=[law]),
+            denominator_file=authority, denominator_sha256=digest(authority.read_bytes()))
+        assert not rep["all_verified"] and rep["reason"] == reason, rep
+
+
+def test_p0_5_untrusted_combined_api_removed():
+    with pytest.raises(SystemExit) as exc:
+        l6_verify_engine.main(["verify-patch", "--repo", ".", "--test-overlay-dir", ".",
+            "--prediction-manifest", "p", "--track-a-dir", "a", "--track-b-dir", "b",
+            "--target-dir", "target", "--custody", "ledger", "--custody-sha256", "pin",
+            "--first-draft", "first", "--patch", "final"])
+    assert exc.value.code != 0
+
+
+def test_p0_6_stock_entry_uses_strict_on_all_three(tmp_path, monkeypatch):
+    import run_live_verification as live
+
+    roots, work = tmp_path / "repos", tmp_path / "out"
+    work.mkdir()
+    seen = []
+
+    def checker(argv):
+        assert "--strict-v4" in argv and "--check-doc-consistency" in argv
+        seen.append(Path(argv[0]).name)
+        assert snapshot_quarantine.verify_blind_snapshot(Path(argv[1]))
+        Path(argv[argv.index("--json-out") + 1]).write_text(json.dumps(
+            {"commit_sha": "NO_GIT_WORKTREE", "error_list": []}))
+        return 0
+
+    for name in ("CodingAgent", "Web", "cockpit"):
+        repo = roots / name
+        repo.mkdir(parents=True)
+        (repo / "app.py").write_text("pass")
+    monkeypatch.setattr(live.verify_pack_v4, "main", checker)
+    def cross(argv):
+        assert "--strict-v4" in argv
+        assert Path(argv[argv.index("--web") + 1]) == work / "Web"
+        assert Path(argv[argv.index("--ca") + 1]) == work / "CodingAgent"
+        Path(argv[argv.index("--json-out") + 1]).write_text(json.dumps(
+            {"exit_code": 0, "failures_count": 0, "warnings_count": 0}))
+        return 0
+
+    monkeypatch.setattr(live.verify_cross_repo_v4, "main", cross)
+    monkeypatch.setattr(live.resolve_context, "resolve_two_stage_context",
+                        lambda *args: {"stage1_pack_reads_count": 0, "stage2_live_source_hops_count": 0})
+    rep = live.stock(roots, work, None, None)
+    assert set(seen) == {"CodingAgent", "Web", "cockpit"}
+    assert rep["cross_repo"]["status"] == "PASS"
+    assert rep["status"] == "INCOMPLETE" and rep["public_regressions"] == "NOT_RUN_NO_OFFLINE_BUNDLE"
+
+    def old_cross(argv):
+        raise SystemExit(2)
+
+    monkeypatch.setattr(live.verify_cross_repo_v4, "main", old_cross)
+    assert live.strict_cross(work / "Web", work / "CodingAgent", work)["status"] == "INVALID"
+
+
+def test_p0_6_verified_context_is_reusable_without_admitting_new_collisions(tmp_path):
+    from test_blind_snapshot import commit_source
+
+    src = tmp_path / "source"
+    pkg = src / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("from .answers import amount\n")
+    (pkg / "answers.py").write_text(PARENT)
+    commit = commit_source(src)
+    snap = tmp_path / "frozen"
+    snapshot_quarantine.create_quarantined_snapshot(src, snap, commit=commit, blind_eval=True)
+    parent = tmp_path / "parent"
+    meta = l6_verify_engine._parent(snap, parent, commit, None, None)
+    assert meta["production_context"]["preserved_count"] == 1
+    rule = _rule()
+    rule["anchor_file"] = "pkg/answers.py"
+    rule["test_file_content"] = rule["test_file_content"].replace("from amount import", "from pkg import")
+    assert l6_verify_engine._rule(parent, rule, 10)["verdict"] == "VERIFIED"
+    candidate = tmp_path / "candidate"
+    changed, _ = l6_verify_engine._candidate(parent, candidate, {"pkg/answers.py": FINAL.encode()},
+                                              False, {"pkg/answers.py"})
+    assert changed == ["pkg/answers.py"]
+    with pytest.raises(ValueError, match="OUTSIDE_PRODUCTION_SCOPE"):
+        l6_verify_engine._candidate(parent, tmp_path / "other", {"answers.py": b"pass"},
+                                    False, {"answers.py"})
