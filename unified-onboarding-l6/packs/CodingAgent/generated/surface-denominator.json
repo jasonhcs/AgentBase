@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T15:25:53.360681+00:00",
+  "generated_at": "2026-12-27T15:40:34.846623+00:00",
   "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
   "denominator_counts": {
     "go_files_ast_parsed": 472,
@@ -14,15 +14,15 @@
     "python_guards": 0,
     "python_models": 0,
     "python_writes": 25,
-    "python_signals": 3,
+    "python_signals": 0,
     "python_plugins": 0,
     "python_tasks": 0,
     "python_enqueue": 0,
     "python_config": 150,
-    "python_effects": 27,
+    "python_effects": 30,
     "python_dependencies": 299,
     "python_extension_classes": 6,
-    "python_unresolved": 3,
+    "python_unresolved": 0,
     "ts_js_routes": 70,
     "ts_js_guards": 18,
     "go_error_remap_helpers": 214,
@@ -32,7 +32,7 @@
   },
   "summary_only": true,
   "coverage_status": "BLOCKED",
-  "unresolved_count": 28,
+  "unresolved_count": 25,
   "entrypoints_sample": {
     "go_routes": [{"file": "scripts/ci/reload-agent/http.go", "line": 17, "method": "HandleFunc", "path": "/status", "in_func": "(agent).serveHTTP"}, {"file": "scripts/ci/reload-agent/http.go", "line": 18, "method": "HandleFunc", "path": "/reload", "in_func": "(agent).serveHTTP"}, {"file": "servers/wecom-bot/service/register.go", "line": 49, "method": "HandleFunc", "path": "/health", "in_func": "RegisterHealthCheck"}],
     "ts_js_routes": [{"file": "servers/auto-evolve-new/src/api/routes/accounts.ts", "line": 24, "method": "GET", "path": "/api/system/accounts"}, {"file": "servers/auto-evolve-new/src/api/routes/accounts.ts", "line": 26, "method": "POST", "path": "/api/system/accounts/refresh"}, {"file": "servers/auto-evolve-new/src/api/routes/loop-settings.ts", "line": 12, "method": "GET", "path": "/api/loops/:loopId/settings"}, {"file": "servers/auto-evolve-new/src/api/routes/me-keys.ts", "line": 15, "method": "GET", "path": "/api/me/keys"}, {"file": "servers/auto-evolve-new/src/api/routes/meta.ts", "line": 29, "method": "GET", "path": "/api/me"}, {"file": "servers/auto-evolve-new/src/api/routes/meta.ts", "line": 47, "method": "GET", "path": "/api/models"}, {"file": "servers/auto-evolve-new/src/api/routes/meta.ts", "line": 87, "method": "GET", "path": "/api/forge-models"}, {"file": "servers/auto-evolve-new/src/api/routes/reads.ts", "line": 23, "method": "GET", "path": "/api/loops"}, {"file": "servers/auto-evolve-new/src/api/server.ts", "line": 107, "method": "GET", "path": "/api/health"}, {"file": "servers/auto-evolve-new/src/api/server.ts", "line": 121, "method": "POST", "path": "/api/assets"}, {"file": "servers/auto-evolve-new/src/loops/agent-loop/routes/audit.ts", "line": 36, "method": "POST", "path": "/api/audit/artifact-callback"}, {"file": "servers/auto-evolve-new/src/loops/agent-loop/routes/audit.ts", "line": 86, "method": "POST", "path": "/api/audit/eval-callback"}, {"file": "servers/auto-evolve/server/src/api/routes/audit.ts", "line": 16, "method": "POST", "path": "/api/audit/callback"}, {"file": "servers/auto-evolve/server/src/api/routes/audit.ts", "line": 57, "method": "POST", "path": "/api/audit/inject"}, {"file": "servers/auto-evolve/server/src/api/routes/directions.ts", "line": 5, "method": "GET", "path": "/api/directions"}, {"file": "servers/auto-evolve/server/src/api/routes/evolve.ts", "line": 22, "method": "POST", "path": "/api/evolve/start"}, {"file": "servers/auto-evolve/server/src/api/routes/evolve.ts", "line": 38, "method": "POST", "path": "/api/evolve/stop"}, {"file": "servers/auto-evolve/server/src/api/routes/evolve.ts", "line": 49, "method": "GET", "path": "/api/evolve/status"}, {"file": "servers/auto-evolve/server/src/api/routes/evolve.ts", "line": 51, "method": "GET", "path": "/api/evolve/models"}, {"file": "servers/auto-evolve/server/src/api/routes/git.ts", "line": 17, "method": "GET", "path": "/api/git/branches"}, {"file": "servers/auto-evolve/server/src/api/routes/git.ts", "line": 29, "method": "GET", "path": "/api/git/commits"}, {"file": "servers/auto-evolve/server/src/api/routes/git.ts", "line": 43, "method": "GET", "path": "/api/git/target-status"}, {"file": "servers/auto-evolve/server/src/api/routes/me.ts", "line": 21, "method": "GET", "path": "/api/me"}, {"file": "servers/auto-evolve/server/src/api/routes/meAgents.ts", "line": 18, "method": "PUT", "path": "/api/me/agents/:id/key"}, {"file": "servers/auto-evolve/server/src/api/routes/meAgents.ts", "line": 40, "method": "DELETE", "path": "/api/me/agents/:id/key"}, {"file": "servers/auto-evolve/server/src/api/routes/runs.ts", "line": 60, "method": "GET", "path": "/api/runs"}, {"file": "servers/auto-evolve/server/src/api/server.ts", "line": 97, "method": "GET", "path": "/api/evolve/status"}, {"file": "servers/sre-dashboard/server/src/api/routes/bindings.ts", "line": 46, "method": "GET", "path": "/api/bindings"}, {"file": "servers/sre-dashboard/server/src/api/routes/bindings.ts", "line": 57, "method": "PUT", "path": "/api/bindings"}, {"file": "servers/sre-dashboard/server/src/api/routes/bindings.ts", "line": 69, "method": "DELETE", "path": "/api/bindings"}],
@@ -56,8 +56,8 @@
   },
   "ledger": {
     "path": "inventory/manifest.json",
-    "sha256": "58dd7dfc4f079d7c708d6ab7e54774d5f68b952fdea7326b537cd6ed581e103b",
+    "sha256": "d7d4c39b2756c260c46326a622495663d77064938425c31d7286b662c388bfc2",
     "version": "v4.1",
-    "counts": {"admitted_files": 2315, "go_definitions": 3467, "go_error_boundaries": 309, "go_functions": 4798, "go_implementations": 32, "go_interface_candidates": 233, "go_interfaces": 124, "go_modules": 5, "go_routes": 3, "go_test_modules": 5, "go_tests": 1272, "go_unresolved": 25, "js_test_scripts": 11, "python_config": 150, "python_definitions": 313, "python_dependencies": 299, "python_effects": 27, "python_enqueue": 0, "python_extension_classes": 6, "python_guards": 0, "python_models": 0, "python_plugins": 0, "python_routes": 0, "python_signals": 3, "python_tasks": 0, "python_test_files": 9, "python_tests": 107, "python_unresolved": 3, "python_writes": 25, "redis_keys": 53, "repository": 1, "tables": 65, "test_links": 6434, "ts_js_cycles": 1, "ts_js_cycles_sample": 1, "ts_js_dependencies": 771, "ts_js_guards": 18, "ts_js_routes": 70, "ts_js_top15_fan_in_hubs": 15, "ts_js_top15_fan_out_hubs": 15}
+    "counts": {"admitted_files": 2315, "go_definitions": 3467, "go_error_boundaries": 309, "go_functions": 4798, "go_implementations": 32, "go_interface_candidates": 233, "go_interfaces": 124, "go_modules": 5, "go_routes": 3, "go_test_modules": 5, "go_tests": 1272, "go_unresolved": 25, "js_test_scripts": 11, "python_config": 150, "python_definitions": 313, "python_dependencies": 299, "python_effects": 30, "python_enqueue": 0, "python_extension_classes": 6, "python_guards": 0, "python_models": 0, "python_plugins": 0, "python_routes": 0, "python_signals": 0, "python_tasks": 0, "python_test_files": 9, "python_tests": 107, "python_unresolved": 0, "python_writes": 25, "redis_keys": 53, "repository": 1, "tables": 65, "test_links": 6434, "ts_js_cycles": 1, "ts_js_cycles_sample": 1, "ts_js_dependencies": 771, "ts_js_guards": 18, "ts_js_routes": 70, "ts_js_top15_fan_in_hubs": 15, "ts_js_top15_fan_out_hubs": 15}
   }
 }

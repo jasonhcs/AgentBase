@@ -113,3 +113,33 @@ def test_independent_source_replay():
 
 if __name__ == "__main__":
     print(json.dumps(replay(), ensure_ascii=False, indent=2))
+
+def test_unresolved_reconciliation():
+    audit = read(ROOT / "receipts/p0-unresolved.json")
+    for name, before, after, get_count in [("Web", 56, 56, 217), ("CodingAgent", 28, 25, 45)]:
+        item = audit["packs"][name]
+        d, rows = inventory(name)
+        assert d["commit_sha"] == item["commit"] and d["coverage_status"] == "BLOCKED"
+        assert d["unresolved_count"] == item["current_count"] == after
+        groups = item["baseline_sites"]
+        assert item["baseline_group_counts"] == {k: len(v) for k, v in groups.items()}
+        assert sum(map(len, groups.values())) == item["baseline_count"] == before
+        sites = [s for cat, group in groups.items() if cat != "database_connection" for s in group]
+        assert collections.Counter(s["id"] for s in sites) == collections.Counter(
+            sha(encode(["go_unresolved", row])) for row in rows["go_unresolved"])
+        effects = {(r["file"], r["line"], r["call"]) for r in rows["python_effects"]
+                   if r.get("classification") == "database_connection"}
+        assert effects == {(r["file"], r["line"], r["call"]) for r in item["database_effects"]}
+        for old in groups.get("database_connection", []):
+            assert (old["file"], old["line"], "sqlite3.connect") in effects
+            assert old["id"] == sha(encode(["python_unresolved", {
+                "file": old["file"], "line": old["line"], "reason": "dynamic_signal_handler"}]))
+        if os.getenv(SOURCES[name]):
+            for s in sites + item["database_effects"]:
+                data = (Path(os.environ[SOURCES[name]]) / s["file"]).read_bytes().splitlines()
+                assert sha(data[s["line"] - 1]) == s["line_sha256"]
+        assert sum("Get" in r["methods"] for r in rows["go_interface_candidates"]) == item["get_candidates"] == get_count
+        assert sum("Get" in r["methods"] for r in rows["go_implementations"]) == item["get_implementations"] == 0
+        if name == "CodingAgent":
+            assert not any(r["file"].startswith("servers/forge-agent/") for r in rows["go_routes"])
+            assert sum(s["file"].startswith("servers/forge-agent/") for s in sites) == 22

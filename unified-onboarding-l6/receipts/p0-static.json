@@ -4,7 +4,7 @@
   "packs": {
     "Web": {
       "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
-      "manifest_sha256": "75573217caba0f073fd2e2b09ccd43030461dd08602b6c2708618f12a0cf92fd",
+      "manifest_sha256": "0a937480d861b13a874504b505cc65783f635fa447844c03451160d0a4436e67",
       "coverage_status": "BLOCKED",
       "unresolved": 56,
       "baseline_routes": {
@@ -16,9 +16,9 @@
     },
     "CodingAgent": {
       "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
-      "manifest_sha256": "58dd7dfc4f079d7c708d6ab7e54774d5f68b952fdea7326b537cd6ed581e103b",
+      "manifest_sha256": "d7d4c39b2756c260c46326a622495663d77064938425c31d7286b662c388bfc2",
       "coverage_status": "BLOCKED",
-      "unresolved": 28
+      "unresolved": 25
     },
     "cockpit": {
       "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",

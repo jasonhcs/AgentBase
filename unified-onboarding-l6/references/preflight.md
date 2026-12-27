@@ -71,3 +71,23 @@ python3 -m pytest -q -p no:cacheprovider tests/test_p0_receipts.py
 ```
 
 `source_checks` 对每条已解析锚点按文档顺序汇总路径、行段和源字节摘要。路由用文件、行号、方法、路径与所属函数的完整记录按多重集合比较，再复算排序身份摘要。基线本身只能识别部分静态注册。缺少任一外部输入时，源码复核明确跳过，离线测试只检查已纳管内容的内部一致性。以下历史自检均不声称运行服务、执行独立验收或测得改码增益。
+
+## 未解析身份复算
+
+[逐项回执](../receipts/p0-unresolved.json)按 15c03fd 的文件、行号、原记录 ID 与源行 SHA-256 保留 84 个调用点。一个循环可能注册多条路由。分类来自对指定版本的逐处回源，不能拿调用点数量当路由数。
+
+| 类型 | Web | CodingAgent | 回源示例与边界 |
+| --- | ---: | ---: | --- |
+| 常量引用 | 20 | 18 | Web `backend/app/gateway/internal/auth/oauth_server.go:66`，CodingAgent `servers/forge-agent/api/httpsse/chat_stream.go:23`。需跨文件求值并还原挂载 |
+| 注册表循环 | 9 | 1 | Web `backend/app/chathost/internal/transport/router.go:80` 与 CodingAgent `servers/forge-agent/api/httpsse/goal_http.go:62`，表项数与调用点数不同 |
+| 路径拼接 | 15 | 2 | Web `backend/app/ingame/internal/module/ingamehttp/module.go:148` 与 CodingAgent `servers/forge-agent/api/webv2/handler.go:186`，动作或方法加路径 |
+| 环境前缀 | 1 | 0 | Web `backend/app/gateway/main.go:68` 与同文件 179，依赖环境输入 |
+| 根 / 空路径 | 2 / 8 | 1 / 0 | Web `backend/app/idip/internal/module/idiphttp/module.go:49-50`，CodingAgent `servers/wecom-bot/service/register.go:48`，须判断父挂载 |
+| 通配符 | 0 | 2 | CodingAgent `servers/forge-agent/api/webv2_wire.go:71`，委托分派不能按一条具体路由结算 |
+| Go 同名普通调用 | 1 | 1 | Web `backend/app/mainserver/internal/handler/infringement_callback_handler.go:87` 是服务调用，CodingAgent `servers/forge-agent/capabilities/skill/runtime/repository.go:153` 是路径查询。保留保守候选 |
+| Python 连接误归信号 | 0 | 3 | CodingAgent `servers/memory/deploy/migrate_tenant.py:12` 导入 sqlite3，179、974、975 行进入数据库副作用清单 |
+| 原始合计 | 56 | 28 | 当前未解析 56、25，两个包均 BLOCKED |
+
+P0 修复的是 Python 误分类与遗漏的关键字信号注册。Web 原有 1 处 sqlite3 假信号和 3 处仅带关键字的 PyMySQL 连接同列数据库副作用，均不在原 56 项中。导入名称只是静态线索，命名遮蔽和运行时绑定须另查。Go 的 81 个未解析调用点完整保留，P1 再做类型与装配语义判定。Web 的 632 个已识别身份与旧抽取器逐一相同。CodingAgent 的 3 个已识别路由均在 forge-agent 以外，该子树 22 个待解析点含 1 处非路由。涉及 Get 的接口候选分别 217、45，计入实现均为 0。两个包 `--strict-v4` 完整性通过时退出 0，追加 `--require-resolved` 均退出 1，返回 `UNRESOLVED_SURFACE`。
+
+跨仓检查器对取消键的 TTL 告警使用子串线索，需要另核赋值与写调用。Web `backend/app/chathost/internal/core/stream_store.go:28-31` 和 398–402 行将 24 小时传给取消键写入。CodingAgent `servers/forge-agent/orchestration/webv2/stream_bus.go:22-30` 和 277–284 行对相同前缀使用 5 分钟，另有 24 小时的流数据常量。只有在同一键空间写入相同 ID 时才可能出现覆盖。未核部署、写成功与先后或线上影响，保留告警。

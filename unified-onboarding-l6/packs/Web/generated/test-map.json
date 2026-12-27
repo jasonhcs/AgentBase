@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T15:25:48.715190+00:00",
+  "generated_at": "2026-12-27T15:40:30.292991+00:00",
   "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
   "go_modules": {
     "backend": {"app": {"packages": 101, "packages_with_tests": 62, "test_files": 423, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./app/..."}, "biz": {"packages": 18, "packages_with_tests": 16, "test_files": 481, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./biz/..."}, "component": {"packages": 91, "packages_with_tests": 81, "test_files": 229, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./component/..."}, "config": {"packages": 1, "packages_with_tests": 1, "test_files": 41, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./config/..."}, "tools": {"packages": 2, "packages_with_tests": 1, "test_files": 1, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./tools/..."}}
@@ -48,8 +48,8 @@
   "summary_only": true,
   "ledger": {
     "path": "inventory/manifest.json",
-    "sha256": "75573217caba0f073fd2e2b09ccd43030461dd08602b6c2708618f12a0cf92fd",
+    "sha256": "0a937480d861b13a874504b505cc65783f635fa447844c03451160d0a4436e67",
     "version": "v4.1",
-    "counts": {"admitted_files": 6135, "go_definitions": 10708, "go_error_boundaries": 353, "go_functions": 14016, "go_implementations": 6, "go_interface_candidates": 1306, "go_interfaces": 448, "go_modules": 1, "go_routes": 632, "go_test_modules": 1, "go_tests": 6272, "go_unresolved": 56, "js_test_scripts": 12, "python_config": 166, "python_definitions": 436, "python_dependencies": 488, "python_effects": 82, "python_enqueue": 0, "python_extension_classes": 14, "python_guards": 0, "python_models": 0, "python_plugins": 0, "python_routes": 0, "python_signals": 1, "python_tasks": 0, "python_test_files": 14, "python_tests": 249, "python_unresolved": 0, "python_writes": 87, "redis_keys": 517, "repository": 1, "tables": 169, "test_links": 14428, "ts_js_cycles": 1, "ts_js_cycles_sample": 1, "ts_js_dependencies": 1766, "ts_js_guards": 127, "ts_js_routes": 45, "ts_js_top15_fan_in_hubs": 15, "ts_js_top15_fan_out_hubs": 15}
+    "counts": {"admitted_files": 6135, "go_definitions": 10708, "go_error_boundaries": 353, "go_functions": 14016, "go_implementations": 6, "go_interface_candidates": 1306, "go_interfaces": 448, "go_modules": 1, "go_routes": 632, "go_test_modules": 1, "go_tests": 6272, "go_unresolved": 56, "js_test_scripts": 12, "python_config": 166, "python_definitions": 436, "python_dependencies": 488, "python_effects": 86, "python_enqueue": 0, "python_extension_classes": 14, "python_guards": 0, "python_models": 0, "python_plugins": 0, "python_routes": 0, "python_signals": 0, "python_tasks": 0, "python_test_files": 14, "python_tests": 249, "python_unresolved": 0, "python_writes": 87, "redis_keys": 517, "repository": 1, "tables": 169, "test_links": 14428, "ts_js_cycles": 1, "ts_js_cycles_sample": 1, "ts_js_dependencies": 1766, "ts_js_guards": 127, "ts_js_routes": 45, "ts_js_top15_fan_in_hubs": 15, "ts_js_top15_fan_out_hubs": 15}
   }
 }

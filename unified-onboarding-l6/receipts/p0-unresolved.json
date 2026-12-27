@@ -1,0 +1,620 @@
+{
+  "baseline": "15c03fd667c1de93afb337019923c9c5de329188",
+  "unit": "static call site, not route",
+  "packs": {
+    "Web": {
+      "commit": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+      "baseline_count": 56,
+      "current_count": 56,
+      "baseline_group_counts": {
+        "constant_reference": 20,
+        "table_iteration": 9,
+        "path_composition": 15,
+        "runtime_prefix": 1,
+        "mount_root": 2,
+        "mount_empty": 8,
+        "nonroute_receiver": 1
+      },
+      "baseline_sites": {
+        "constant_reference": [
+          {
+            "file": "backend/app/gamestate/internal/session/handler.go",
+            "line": 43,
+            "line_sha256": "e0083974fbca1032c5ab46bfdd94eebacc2a7fd052e1a3026e51e8fd8570be3a",
+            "id": "c69d436ffa27d15c3a74e5ecb6654fe63f6b7546b6520ea43c4ea9df01e36434"
+          },
+          {
+            "file": "backend/app/gamestate/internal/session/handler.go",
+            "line": 44,
+            "line_sha256": "1b7faa15d7f9515a50cfb571f6b9e7810022578b7b7212da2cdbc1172a38e2d0",
+            "id": "67373500e282884b78996bab362ff81bf92ba640c30824da339ab6f4f4da5777"
+          },
+          {
+            "file": "backend/app/gateway/internal/auth/oauth_server.go",
+            "line": 66,
+            "line_sha256": "cd2a3a463b06b8c08eecd90a5f8a1f8f920ad89eedf09f2a6f29a672e7f161e9",
+            "id": "414befe9cf4acfc358bb588e561aa24935ecd255c2e2f1ba0f9684eb3808de29"
+          },
+          {
+            "file": "backend/app/gateway/internal/auth/oauth_server.go",
+            "line": 67,
+            "line_sha256": "12eb6b9f55c56a07a35c502a0dec7376e0ae23e9833da2acc5223b6192206fa3",
+            "id": "604100685636a9ff2b16bba9fcae5d7a271adf740e1d3635699deb545b451366"
+          },
+          {
+            "file": "backend/app/gateway/internal/auth/oauth_server.go",
+            "line": 68,
+            "line_sha256": "e015697affdf90b87cc74d33613acf2a5a709aab9420a65b636541cc8fe01ea1",
+            "id": "61fc0e0c7fb06824751537a490ec33a66178a1e02c4e359264d1bbed59d73b68"
+          },
+          {
+            "file": "backend/app/gateway/internal/auth/oauth_server.go",
+            "line": 69,
+            "line_sha256": "5eb562571075d706ea29bc544feb55da87c07dcbc2a0f1a54216be8b3d18259e",
+            "id": "4695e33c5808d8b88cbd0f6e0437471a0f672898601332b40a250cfdd0cea369"
+          },
+          {
+            "file": "backend/app/gateway/internal/auth/oauth_server.go",
+            "line": 70,
+            "line_sha256": "81829cff605736637305454a52ed673419eaee60f7222cddef555d4cfdd394e1",
+            "id": "c619ac575890ead87c6e34a1d48daaf390d627d44c2fa53e3e1904af44661813"
+          },
+          {
+            "file": "backend/app/gateway/internal/auth/oauth_server.go",
+            "line": 71,
+            "line_sha256": "e415add48e2317f6409cadb6619c49f93144829cefd98ccb65ea2eee664b4d15",
+            "id": "b5efb9342a8ee646e4f03acca43024b1a59d9a45eb7629af4d2d4837545ccde3"
+          },
+          {
+            "file": "backend/app/gateway/internal/auth/oauth_server.go",
+            "line": 72,
+            "line_sha256": "a1f09ea8f7a75ad4ac80459966e8df9cc117ea6f4027612b0f4de2e22c45ff5e",
+            "id": "ee806db49b7ca624ed7ce1b79eaa8eb55064277ab5c3213c22ad1818a03f3aed"
+          },
+          {
+            "file": "backend/app/gateway/main.go",
+            "line": 202,
+            "line_sha256": "cc6ae57677bf8b570936c1651397b54445f919773577fc4984aad5196dac0fe5",
+            "id": "b3e4576705c551d56c4b8131e09bfbd864f2f92d030af4612b1015ecab9bc3bb"
+          },
+          {
+            "file": "backend/app/gateway/main.go",
+            "line": 203,
+            "line_sha256": "1d15b3e9fc001cbbef92492770621b3b8bfa911692010659291b01ba925f476a",
+            "id": "ac475039608b1eb5e88afff67f15b4be77182c7d10c672ed1601c62ff4e894ac"
+          },
+          {
+            "file": "backend/app/gateway/main.go",
+            "line": 204,
+            "line_sha256": "69a539feb3c561c093d28814e452787d6eb37222fa12489e3826468b27855a8c",
+            "id": "8d0c2ec61600e8019a265a85f6950b0634d55a7bcaa4890335fd8643205afb39"
+          },
+          {
+            "file": "backend/app/gateway/main.go",
+            "line": 205,
+            "line_sha256": "163936f158552c61f1ca07850bbe9ecc02bdb4336b82fa16066cf3ce067969e2",
+            "id": "07a7996c2c74028853a608d7e639c4eabd0a0c51b8448eb86d45e096fd328500"
+          },
+          {
+            "file": "backend/app/gateway/main.go",
+            "line": 207,
+            "line_sha256": "86c85014207674c1462f074862605abcf1d3cf4b042cb3c385d3f6203de1c152",
+            "id": "8df49760fcd5acff646a06cbfddf45c10eda8b9f55c7ad742451d70f3dc53e77"
+          },
+          {
+            "file": "backend/app/gateway/main.go",
+            "line": 208,
+            "line_sha256": "0be7f6f6152e3f1322426aca25744435c6932d047ae8d41f877fab2c930c4c4f",
+            "id": "5859ebe67bd21abe78bfab7a8f2cbd4b3de48408a58861b941d2c98bccf047c0"
+          },
+          {
+            "file": "backend/app/gateway/main.go",
+            "line": 248,
+            "line_sha256": "2c9bd502d3f94939ba894460e02e3ebca6c876f6c0f9d2d2800afd6119a47ab7",
+            "id": "ae1cffdb5742e12a32176b9db2a07507ee89366c296bf920545ee660e9f69d17"
+          },
+          {
+            "file": "backend/app/gateway/main.go",
+            "line": 289,
+            "line_sha256": "093f2169c81d8f4fec151b51ef3579abb6f2393b65a9da69bef933096cfc6e85",
+            "id": "5e5f2478851285a788c6f39fae5b8cba264b17155d65851e8cacb4314e6f0b8c"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 54,
+            "line_sha256": "12dc6251894fc5b98d110a21ead59f0db87d898424b4e9ee06a04bdb6a98e9b5",
+            "id": "e4e6f076217ad2620dffbd6bba9c599c8b1f5562f31571b7e506396f92fdde35"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/externalgameupload/module.go",
+            "line": 14,
+            "line_sha256": "4e9c776d692eb7f822a4160d95feff914b3b50f83588d4b40800fe93f72e37e2",
+            "id": "169def3ecf7449f22788b92053348922a09f94e98ed8c1e5c13775f2cc9a2112"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/spritemotion/module.go",
+            "line": 19,
+            "line_sha256": "08fc1404b2b562f20391542ee2933691bbd4b8ccb52f7dd4ccee10babf1dddbe",
+            "id": "f1be66d0a8997d9f8e8ce06c2613d9475376bebc067e4fb6b07b1f39a670359e"
+          }
+        ],
+        "table_iteration": [
+          {
+            "file": "backend/app/audit/internal/module/audithttp/module.go",
+            "line": 19,
+            "line_sha256": "7863e04bd500fce0aeee769784a390929b515607091ce51cd51faaf56d528a50",
+            "id": "ac279443f51a95dd288429e6a893d31d416121078161d221e8422dd269fac756"
+          },
+          {
+            "file": "backend/app/audit/internal/module/audithttp/module.go",
+            "line": 25,
+            "line_sha256": "0ea71f1df17809169ed13ca5a4d0e279d8554afac19bf35167a18106fbf4ddfc",
+            "id": "6c1b14b227718ce956fb03870762bf65c364444c920feb723b8a4f82b1f2dac5"
+          },
+          {
+            "file": "backend/app/audit/internal/module/audithttp/module.go",
+            "line": 50,
+            "line_sha256": "2dfe44367d342c463c94d21f7182c0a5d14d774e621edd13a2b7c8ad5b4716e1",
+            "id": "fef6f8744b98370b04baddd04a7ad94136cd281a6abe89ec4ec6ff920a3bf24d"
+          },
+          {
+            "file": "backend/app/audit/internal/module/audithttp/module.go",
+            "line": 70,
+            "line_sha256": "0e8ec937c0bc17717621a499eb6509eab17df227b7290e1cddc435bdec8004b8",
+            "id": "a65c43d9f0356810fa88e3fee781a3da36a81a1d9e93bc07cd711765e03fe5c0"
+          },
+          {
+            "file": "backend/app/chathost/internal/transport/router.go",
+            "line": 80,
+            "line_sha256": "215ec310ee06d7ff2e9b916a11dbdaa0c1da3ef5424806218849753ac7a9a1ac",
+            "id": "9baa08985a72e81a24bbb27aed41623caaa6bcffb92fe462860c2c40014896d1"
+          },
+          {
+            "file": "backend/app/chathost/internal/transport/scene_http.go",
+            "line": 77,
+            "line_sha256": "a428da930d213e0ac0068160eaa751aac5dee92c9d2a9e5af9293acc4060959b",
+            "id": "da1fa9944fdbd3774f4febdde1811b00243992bef7f7eff28cf480b69b26e3c5"
+          },
+          {
+            "file": "backend/app/ingame/internal/module/ingamehttp/module.go",
+            "line": 118,
+            "line_sha256": "e2cc0f2f1acb80397e1199d9e76e425bcf0206827fc4cd8f434fa4e36ea308c3",
+            "id": "46dcb52e014f1b62163d69a172d11d5726aae6566c0c6309b1933c6f51aacf49"
+          },
+          {
+            "file": "backend/app/ingame/internal/module/ingamehttp/module.go",
+            "line": 132,
+            "line_sha256": "f7d781af2bf492eacd5e7d6df98676f824d6642f54559c7d3875d87165513416",
+            "id": "d55bc55f2b80c328d77cef4af35c98bb282dd47447447322daedce7492617c6d"
+          },
+          {
+            "file": "backend/app/webapi/router.go",
+            "line": 60,
+            "line_sha256": "313aebd59b0ae4db0130fe7a411bbff8cf406f749fe0545a5589532f8f262ba0",
+            "id": "a6ca13e3252d2b0a830017f6b35c1d2096e959f6e626f689abbf21febe33dba6"
+          }
+        ],
+        "path_composition": [
+          {
+            "file": "backend/app/ingame/internal/module/ingamehttp/module.go",
+            "line": 148,
+            "line_sha256": "38dd133abd552e2c2d30e187ad737a83e340accdfb4fdc70534d9b18af1f57b2",
+            "id": "3b054ca9068558879936b8483cba66d03a89b63f2474017f62ed1448c35329a3"
+          },
+          {
+            "file": "backend/app/ingame/internal/module/ingamehttp/module.go",
+            "line": 150,
+            "line_sha256": "1f5f97ec7096a60e6bb406fbbf6b4c9d59cf78130539b960c4e0aa42cf0b6299",
+            "id": "8a9ed32c5f733c52aa46187250334ecdcb1500c164796cf66279934054dcc73a"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 68,
+            "line_sha256": "21b6e7e292a5ae2f9804cf227d0b0d7e07dc07a87fdb055f571a91acae4058a7",
+            "id": "51671b123f122fb72a65098c2cf26ee3c2c2e3a7e13a72533630935fbb3b2ed1"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 69,
+            "line_sha256": "b9bb71999a1ef25e04ee1abd34d7ed170b42f1ed756da2e70575c1fb82c5c1c4",
+            "id": "4dfeef9187bbcb7f81ed28d816efb656e543263dc55ff01ee968aa180c90f4d3"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 70,
+            "line_sha256": "680f94975eb2407764d84bed1ac4cfa996ae48ec056e6d53c688db6ae6b0c2ac",
+            "id": "633f55dd701a25768958521767e73412b4d63ea26f44870ccba899a8785eaeec"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 71,
+            "line_sha256": "1b410dd74c10c91421897e838260bf7c2ff9aa47fe460799852d5afdf63271f3",
+            "id": "ffc0c8776af112bf8feeb80f9a678caa3fcf1634401d35b5a039060e06858f61"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 72,
+            "line_sha256": "2850ee1da272b79c1f0f842d4112a3d1c9da8dbbd9f237bd12cf2a9b1a2f28a3",
+            "id": "eaaa4dd34609e6a64a17a1fe60e8c5c36c4948f9318d6a3e51e22ce5861cd584"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 73,
+            "line_sha256": "b791f85007cfd56a2ce2d6c2381f70e397f8f73e538280763972f80c1fd527f8",
+            "id": "6bd100a86f3393e408e77902108fd1e1f75d9d4728e341f9eac49ec82a1dd16a"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 74,
+            "line_sha256": "0fee76a907e510c49f09380ad7872ff7f0412516574b8047200dd7d2dba1682e",
+            "id": "7959fc057db328a9ac32df1fe0bf00eace86bdc7253ff42da6a0d7ba09e791a5"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 75,
+            "line_sha256": "9b1deea69c9d4e2c01fcb0e900864a484c640f9623627a833baf796a28152034",
+            "id": "ec07d28042c39c47e492f7ada0d2edf8145fb2211a3b90cf6b3d366b2b65d1a5"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 77,
+            "line_sha256": "db8ba3df2c0ebe1ab4ad44d1aa0d8f40fd8fa6b02e23105aa7cc2cc1d7de0d6a",
+            "id": "53f0501d929aec31f3b0058f7dbd248480507ab112741b4e61eef0de955cc64c"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 78,
+            "line_sha256": "82de2f07636f977c03539ffa98d094ac008a56eff5592400ef51f325d15f56f4",
+            "id": "b6ff211a16b09bf40161612c4ef2c39fa6ea6205db2907bcb76e77480c08b792"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/clientagent/internal.go",
+            "line": 79,
+            "line_sha256": "8d7870461d71b44e55208359618572c5b062ab3109a6e9846b6a03bf312f9b9e",
+            "id": "fb2963ab7d5364cc45ad49c0d15aa948361a311e083661f05664d42f7ce97648"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/version/module.go",
+            "line": 89,
+            "line_sha256": "dc475021d9b2a9aac35ef2c7b1cbfd3c7bfab8c06f9452a3bc988372fecbd75e",
+            "id": "6d3d3b7166266e3964536c49b73907c6d6bafc091334e3af40d49aa52f0fd015"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/version/module.go",
+            "line": 90,
+            "line_sha256": "8ad29f3e43d4cf426009548ea30485a786d40a89eb1a00dce6012dabb5fed6c0",
+            "id": "43fb121c1101acc92e030f4f8bfab7c10c22884d8c18452186aa1a2e378c8452"
+          }
+        ],
+        "runtime_prefix": [
+          {
+            "file": "backend/app/gateway/main.go",
+            "line": 179,
+            "line_sha256": "2774229bb0b67100e7bce7619998370cad4e2239edc18ec0e4121dcd845d3040",
+            "id": "6c9b6551d0363d25bf5e483de9070a4063f819e5d9e8594506c06a5ba14c081f"
+          }
+        ],
+        "mount_root": [
+          {
+            "file": "backend/app/gateway/main.go",
+            "line": 262,
+            "line_sha256": "3761dd2ae750d8d15df7103a4e15866e152d4c20f3716ccb445f0adc5934e632",
+            "id": "7b20710649a35a43848bb8deb2d09ad043a424846445de626837adc8037bc7a0"
+          },
+          {
+            "file": "backend/app/idip/internal/module/idiphttp/module.go",
+            "line": 49,
+            "line_sha256": "c633d53a0f9517e3c69731ba23a5f4d7bf780aece9fc5bd2d097611caf89457d",
+            "id": "b1d5e48da8687ae6f307bdda9af654cd811ad4d653c6a0efb26271eb4a2fd604"
+          }
+        ],
+        "mount_empty": [
+          {
+            "file": "backend/app/idip/internal/module/idiphttp/module.go",
+            "line": 50,
+            "line_sha256": "f85b19f3e82f9e8379d31f6e0c2fe773b1914d65610db69eacec9f1827925e78",
+            "id": "0cc343a02c00687203f119fa4373f4200490a61e66218b1c457e4874bde151c1"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/resource/module.go",
+            "line": 91,
+            "line_sha256": "179539e58b2a62d4aaa5ff9c634bc6db71fd40421a86ae9dfb1fa309c3af7f6c",
+            "id": "9fd3201f37c4e8702e2fe89731aa2d38f0634b3a30ae1520f039695803879a14"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/skill/module.go",
+            "line": 85,
+            "line_sha256": "5603f4b2428b8a6bb58a27f92964959ffc4bdd0ff0cfbf304166c87666e83350",
+            "id": "83093d258ccd978b31fb5a05e1ddaa3dfb173294e188694ea22cfc1ba957a1f6"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/skill/module.go",
+            "line": 86,
+            "line_sha256": "589b076476cc95e2767101a855f0cf194bc18db3050eee27ae93c8c3aa8afa7f",
+            "id": "1841c2140f9670c824fbe04dfd361c0183b93591fb050abe0c1d6eff3ed790b6"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/skill/module.go",
+            "line": 100,
+            "line_sha256": "d9f170bbf802d1a8c100ff623e78bc546838e9f52d5c63714c66d24e81b989d9",
+            "id": "93faaf4868b103edabe5cef85b38c265833db7ebc81dd02876054351b4e14adc"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/skill/module.go",
+            "line": 101,
+            "line_sha256": "0b7397826f2f93868e4c9d8b050da8e56f04d53b08bec4f147d9b7b976fec71c",
+            "id": "853ba507026337acb1dd687fc33a60450d30acbd353f764cea71eea25ea1df99"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/skill/module.go",
+            "line": 102,
+            "line_sha256": "25249b9b91bbeb52ae357aa1cd36248e25f378192ec0a76fd9f4a9d6a23c30ef",
+            "id": "a7a4c5dfef01f199594ed1b7925305b61502202dcdb30f0869e18b651fe214b3"
+          },
+          {
+            "file": "backend/app/mainserver/internal/module/version/module.go",
+            "line": 95,
+            "line_sha256": "6e45bcf07fcee12161a1145ac0e01750bdedae8a455630a212446ba4b507215c",
+            "id": "3f13c9c5d378103dc9786aa446acd8a95222ab8eeee2d73f202be14f8aeb7f9d"
+          }
+        ],
+        "nonroute_receiver": [
+          {
+            "file": "backend/app/mainserver/internal/handler/infringement_callback_handler.go",
+            "line": 87,
+            "line_sha256": "4a409d7f6dd97c85b176fb4ae18aad5eb2a603c0a88cc7ae761a5819efe75afa",
+            "id": "00f5f1cc43f42754832d33bab1c5dbbd699a45c583a563dc3542728e3e743f42"
+          }
+        ]
+      },
+      "get_candidates": 217,
+      "get_implementations": 0,
+      "database_effects": [
+        {
+          "file": "script/dev-hub/hub.py",
+          "line": 44,
+          "line_sha256": "f0fe97cbe001ca8f94fc38e47b0ba9b1a20600c4bddb6a506017e7b88c372137",
+          "call": "sqlite3.connect"
+        },
+        {
+          "file": "script/migrate_presets_landun.py",
+          "line": 1151,
+          "line_sha256": "3a40c4fbc16fe47916b27b24c929e8216a622866274738a1227313f8a1a9da23",
+          "call": "pymysql.connect"
+        },
+        {
+          "file": "script/offline_share/export_project_versions.py",
+          "line": 150,
+          "line_sha256": "3a40c4fbc16fe47916b27b24c929e8216a622866274738a1227313f8a1a9da23",
+          "call": "pymysql.connect"
+        },
+        {
+          "file": "script/project_migrate.py",
+          "line": 121,
+          "line_sha256": "3a40c4fbc16fe47916b27b24c929e8216a622866274738a1227313f8a1a9da23",
+          "call": "pymysql.connect"
+        }
+      ]
+    },
+    "CodingAgent": {
+      "commit": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+      "baseline_count": 28,
+      "current_count": 25,
+      "baseline_group_counts": {
+        "constant_reference": 18,
+        "table_iteration": 1,
+        "path_composition": 2,
+        "wildcard": 2,
+        "mount_root": 1,
+        "nonroute_receiver": 1,
+        "database_connection": 3
+      },
+      "baseline_sites": {
+        "constant_reference": [
+          {
+            "file": "servers/doc-sync/internal/api/handler.go",
+            "line": 35,
+            "line_sha256": "a9a5dc6ae9bd348c47183f37ca16afdf206ea9f8e902b2ee8018ab8e5d6c29ca",
+            "id": "3407aa00c03806e8a465e170135759df33822f84e8b1145b76126e8cf30b30e7"
+          },
+          {
+            "file": "servers/doc-sync/internal/api/handler.go",
+            "line": 36,
+            "line_sha256": "0b9197bb16f9044b32601b6fd9298c797af8ea00dba4712b7053d55cfc1afb8b",
+            "id": "31c4f059d6f81c6741fd1d4ad8e2da6b72ec65bc44401488c3d798fe112120c6"
+          },
+          {
+            "file": "servers/forge-agent/api/httpsse/chat_stream.go",
+            "line": 23,
+            "line_sha256": "bc58acfe485636eb144ba6dc4ec45e07c7ab314a28ff545e523ebcb886116aad",
+            "id": "3b0c749ec7679f9728d65254a96396bd2184ec918ff57c1c40e9fee3ad79897e"
+          },
+          {
+            "file": "servers/forge-agent/api/httpsse/chat_stream.go",
+            "line": 24,
+            "line_sha256": "9f9028aeed5d9d5da8edbf4eb96829764cd6934fbd7d385f889fb0e527680498",
+            "id": "f63b0d6fa91836374ccc49f438e1f9bad56d5e0f69826995f830babd0fb7c675"
+          },
+          {
+            "file": "servers/forge-agent/api/httpsse/chat_stream.go",
+            "line": 25,
+            "line_sha256": "09d81a055508b1e2f78225ddc83b4b3a332458e81dc75a03ccf34b35ce3837d9",
+            "id": "c15ab323784798e97cff0199436bdc9562f8dee4442b5373db346353c87795ac"
+          },
+          {
+            "file": "servers/forge-agent/api/httpsse/chat_stream.go",
+            "line": 26,
+            "line_sha256": "ea135e7c3bfe96f82f108fd06585efd6e913d699062bf3a6bf37af2c01d891cb",
+            "id": "b1e8a83c007d0bab0dcd0480ba5426957df03209567d5e08c4b3b81822feb817"
+          },
+          {
+            "file": "servers/forge-agent/api/httpsse/chat_stream.go",
+            "line": 27,
+            "line_sha256": "3a39cbf4c80385bf8dd8fa27804ae671400a439044a6876be54d7ef64ffb4ed0",
+            "id": "6bf41621543316a2323fe896c1afe247dc75bd919053d123673f5ed3f7b183f3"
+          },
+          {
+            "file": "servers/forge-agent/api/httpsse/chat_stream.go",
+            "line": 28,
+            "line_sha256": "e27bb0a24a4a6624f28b05a7a8ac60a0349ed57ca81ccb06325673f63c57f6b8",
+            "id": "62d96906d99fb0d2a4034444e6d598971cc394cb4a1d1e67947fe4662f4b0421"
+          },
+          {
+            "file": "servers/forge-agent/api/httpsse/chat_stream.go",
+            "line": 30,
+            "line_sha256": "2762cd3389bba25d7efb7a794ae4915d97cdbbca490b633bb97c1905a9a27ae0",
+            "id": "4f14efc5eb22f2ac5e6e20c597388640ffb953ee3b47888b4c084d32425a2020"
+          },
+          {
+            "file": "servers/forge-agent/api/httpsse/chat_stream.go",
+            "line": 31,
+            "line_sha256": "26337ee16d14d07c92f81cfca29abdf67bd48490102c6a66d04e52b52089a7ff",
+            "id": "54fb2cbf3a176e196cfb7eac2f8ccabf35154b8df87ee12136e36a2aeacdfa98"
+          },
+          {
+            "file": "servers/forge-agent/api/webv2_wire.go",
+            "line": 58,
+            "line_sha256": "7e4237acb6aa145e560f9374841bdd904715df3feac98c75c7c5a70d115e4c16",
+            "id": "02dfb0637a2ee04dd5ec5525c14159742a119c1a0fdef2454df2dbc0efc8851e"
+          },
+          {
+            "file": "servers/forge-agent/api/webv2_wire.go",
+            "line": 59,
+            "line_sha256": "108cd2200708ffc607cc7ce77c4ccd27dc1cc48652d3c95f707417f51d9390fd",
+            "id": "ea19d06c25b9fe40933d25800faa8e7fa6d8ac467ba7f5269835be0ac01d374e"
+          },
+          {
+            "file": "servers/forge-agent/api/webv2_wire.go",
+            "line": 60,
+            "line_sha256": "58b49b0dbaed17a333a39bd894dc051a6fe0985593e5e6a532a9840cbbedbb20",
+            "id": "327a475db317a26eb447b28359a07481f39cb0bde65dd75eff91192924fedd01"
+          },
+          {
+            "file": "servers/forge-agent/api/webv2_wire.go",
+            "line": 61,
+            "line_sha256": "50d13c61b211bc23780dd60c2037dd3e6ac230572d9589bdba5690725161593c",
+            "id": "6132723cc2a69a7166c7dae1ad00b2ac3c37da1509b22692d11a04b119d1fd42"
+          },
+          {
+            "file": "servers/forge-agent/api/webv2_wire.go",
+            "line": 62,
+            "line_sha256": "6c7bd4767e38c8e9df88b1ee760e7339f708df4d93623edf077b170deed192d6",
+            "id": "4f0aba744441be30e0d805bd85d75182e57191db7dee6aa450604e919ab6239c"
+          },
+          {
+            "file": "servers/forge-agent/api/webv2_wire.go",
+            "line": 63,
+            "line_sha256": "c5f7f5fa930d617333083e137ab263ca07bf02fc3f054b5859ebd6438bd4ee11",
+            "id": "dca7a03cb3c538ab8c78e115c24b356e6cb0aea1f8b9b86af155abd70591e70d"
+          },
+          {
+            "file": "servers/forge-agent/api/webv2_wire.go",
+            "line": 64,
+            "line_sha256": "d1d47de75e8fb2f764f45828b8adad207532615407c15d21f6b0cf0bb9ba799e",
+            "id": "3e40e3da212db5f91b3151775798024a270cccd8c8121b3a37a60a70ff015326"
+          },
+          {
+            "file": "servers/forge-agent/api/webv2_wire.go",
+            "line": 65,
+            "line_sha256": "07b2f9523badf1bcb8afd1d04b5017ffe0dbf50a3edead73596b64ab596b74e3",
+            "id": "7a1dd9b8fc553730180120ce0fee32a87e85b23e8503f170bfc47403511963f5"
+          }
+        ],
+        "table_iteration": [
+          {
+            "file": "servers/forge-agent/api/httpsse/goal_http.go",
+            "line": 62,
+            "line_sha256": "6f591461c0620b33deb73b33acffb6d6a7759427c57b5e0112aec879f78f544a",
+            "id": "ed89ddd5e42cd2b5ed73a8878e7edbcef237b06b52061619f252a181e1e445d8"
+          }
+        ],
+        "path_composition": [
+          {
+            "file": "servers/forge-agent/api/webv2/handler.go",
+            "line": 186,
+            "line_sha256": "aab659abad662b33ad1e5372c1e84fec6ef622d9287b73fea1caee908e3a1213",
+            "id": "34f5695abafca95c8b164ab9bf405bae34ba750d6fc904ae798084754033be38"
+          },
+          {
+            "file": "servers/forge-agent/api/webv2/handler.go",
+            "line": 246,
+            "line_sha256": "4935acf3d199931cff99486700b26fdfa8d5120520fde7e2848d5899f37d224d",
+            "id": "1bff2bd7cb9fc53b40a2ec3972ba54231b34676c3fad2c876b907198b428308b"
+          }
+        ],
+        "wildcard": [
+          {
+            "file": "servers/forge-agent/api/httpsse/chat_stream.go",
+            "line": 34,
+            "line_sha256": "86a3b6d69d3aef9925a7ff45f9b9830c69cc739d93c46a5279d0689c03c0e2f9",
+            "id": "66754b608d556bf4b82c12ef72352b413b10b1d53dd39d1d976a1d8a8cbb9d2f"
+          },
+          {
+            "file": "servers/forge-agent/api/webv2_wire.go",
+            "line": 71,
+            "line_sha256": "a98ca488116c9a51abfce3ff7c18af7945cfab9880b964ade592ae663c5d7ad6",
+            "id": "71656c20ab42239a36e282117097d17bf8ff2a3d7e2d28b86b6a5bae96af26b6"
+          }
+        ],
+        "mount_root": [
+          {
+            "file": "servers/wecom-bot/service/register.go",
+            "line": 48,
+            "line_sha256": "9b5b6aad57a7310c215405787c7df054257f95d0f877669829497c18aa72a897",
+            "id": "15012883fd13150336a5e3dc9355c92b811a42b42d60ae33069a674a8a5bead0"
+          }
+        ],
+        "nonroute_receiver": [
+          {
+            "file": "servers/forge-agent/capabilities/skill/runtime/repository.go",
+            "line": 153,
+            "line_sha256": "5712250cdc77878b98b8c27c96a2388407d00f0ed2b75e054c584554da285d8a",
+            "id": "b54f48b4bbe34b1b99e47246199ce85f35c5238e1ea8438684aa5c09fff62fea"
+          }
+        ],
+        "database_connection": [
+          {
+            "file": "servers/memory/deploy/migrate_tenant.py",
+            "line": 179,
+            "line_sha256": "ebc32ba66156e1c25b36c8b0eb5c50e66fcce05502c27f08122df808e8642944",
+            "id": "08dd477ca6e5fa9ef4edbecae050656bdd73dea8a457f875c2a2cfe1876f8ca0"
+          },
+          {
+            "file": "servers/memory/deploy/migrate_tenant.py",
+            "line": 974,
+            "line_sha256": "a01f3563ab838c5a5d35ac6cfe4afd2b9fb583a812d9577f209c189a270534c0",
+            "id": "2b5bad1c73b166d0e090d1582ad50e2ef5932942a2ed1f4641e68eb4274472ad"
+          },
+          {
+            "file": "servers/memory/deploy/migrate_tenant.py",
+            "line": 975,
+            "line_sha256": "9435875efc6ea3799bdd9f754eb8c7225d78cdd18a56f5d4defe25f9cc8d0c00",
+            "id": "2686eee5ccf3f07741ca0020d28132b71b0fd481d6f20b94e3d14634a2733313"
+          }
+        ]
+      },
+      "get_candidates": 45,
+      "get_implementations": 0,
+      "database_effects": [
+        {
+          "file": "servers/memory/deploy/migrate_tenant.py",
+          "line": 179,
+          "line_sha256": "ebc32ba66156e1c25b36c8b0eb5c50e66fcce05502c27f08122df808e8642944",
+          "call": "sqlite3.connect"
+        },
+        {
+          "file": "servers/memory/deploy/migrate_tenant.py",
+          "line": 974,
+          "line_sha256": "a01f3563ab838c5a5d35ac6cfe4afd2b9fb583a812d9577f209c189a270534c0",
+          "call": "sqlite3.connect"
+        },
+        {
+          "file": "servers/memory/deploy/migrate_tenant.py",
+          "line": 975,
+          "line_sha256": "9435875efc6ea3799bdd9f754eb8c7225d78cdd18a56f5d4defe25f9cc8d0c00",
+          "call": "sqlite3.connect"
+        }
+      ]
+    }
+  }
+}

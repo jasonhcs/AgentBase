@@ -210,9 +210,16 @@ def analyze_python(repo, files):
             if kind in ("register", "autodiscover", "autodiscover_tasks", "register_plugin", "add_url_rule"):
                 add("plugins", node, registration=callee)
                 issue(file, node.lineno, "registration_requires_runtime")
-            if kind == "connect" and args:
-                add("signals", node, signal=callee.removesuffix(".connect"), handler=expand(dotted(args[0])))
-                if not isinstance(args[0], (ast.Name, ast.Attribute)):
+            if kind == "connect":
+                # Only disambiguate a known imported DB API. An unknown receiver
+                # remains a signal candidate, including keyword-only registrations.
+                head = dotted(node.func).split(".")[0]
+                if callee in ("sqlite3.connect", "pymysql.connect", "psycopg.connect", "psycopg2.connect") and head in aliases:
+                    add("effects", node, call=callee, classification="database_connection")
+                    continue
+                handler = args[0] if args else next((kw.value for kw in node.keywords if kw.arg == "receiver"), None)
+                add("signals", node, signal=callee.removesuffix(".connect"), handler=expand(dotted(handler)))
+                if not isinstance(handler, (ast.Name, ast.Attribute)):
                     issue(file, node.lineno, "dynamic_signal_handler")
             if kind in ("delay", "apply_async", "send_task", "retry", "add_periodic_task"):
                 add("enqueue", node, call=callee)

@@ -209,3 +209,21 @@ def test_qualified_symbol_and_no_false_fallback(tmp_path):
     assert len(result["stage2_live_source_hops"]) == 2
     result = resolve_two_stage_context(str(repo), str(pack), "bad/x.go:2")
     assert not result["complete"] and result["unresolved_anchors"] and not result["stage2_live_source_hops"]
+
+def test_connections_preserve_source_identities(tmp_path):
+    from python_surface import analyze_python
+    file = "moved/jobs.py"
+    write(tmp_path / file, """import sqlite3 as db
+from sqlite3 import connect as open_database
+db.connect(str(path))
+open_database(path)
+changed.connect(receiver=notify)
+changed.connect(make_receiver())
+unknown.connect(**args)
+""")
+    rows = analyze_python(tmp_path, [file])
+    assert [(r["line"], r["classification"]) for r in rows["effects"]] == [
+        (3, "database_connection"), (4, "database_connection")]
+    assert [(r["line"], r["handler"]) for r in rows["signals"]] == [
+        (5, "notify"), (6, "make_receiver"), (7, "")]
+    assert [r["line"] for r in rows["unresolved"]] == [6, 7]
