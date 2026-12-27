@@ -1,0 +1,19 @@
+{
+  "source_sha256": "507220205f12da4aef56cae233415b140038cdf2e3fe2d2534999a4c3e2ca983",
+  "status": "reported",
+  "raw_scoring_records": null,
+  "identity_intersections_recomputed": false,
+  "groups": {
+    "A": {"coverage": [23,23,23], "stable_touch": 9, "full_hits": 0, "strict_hits": 0},
+    "B": {"coverage": [23,22,23], "stable_touch": 7, "full_hits": 1, "strict_hits": 0},
+    "C": {"coverage": [24,24,24], "stable_touch": 7, "full_hits": 0, "strict_hits": 0},
+    "D": {"coverage": [24,24,24], "stable_touch": 7, "full_hits": 1, "strict_hits": 0}
+  },
+  "rating_cells": 144,
+  "exact_agreement": 141,
+  "catalogue_seconds": [503,540,468],
+  "catalogue_timeout_exit": [null,124,null],
+  "anchor_intersection": 440,
+  "anchor_union": 784,
+  "reported_invalid_mutant_accepted": true
+}

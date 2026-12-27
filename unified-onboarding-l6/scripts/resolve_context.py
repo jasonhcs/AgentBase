@@ -1,29 +1,22 @@
 #!/usr/bin/env python3
-"""Stage 2 -> 3 Bridge: Two-Stage Knowledge-Pack + 1-Hop Source & LSP/AST Context Resolver.
-
-Solves the closed-book compression paradox identified in the 16-round RSI retrospective:
-  - Stage 1 (Fast Routing, <=4 pack reads): Searches `AGENTS.md` + `generated/index.json` +
-    `generated/test-map.json` + `generated/findings.json` to select the top 2 matching pack docs
-    and extract relevant lines (Design Why, Bypasses, Guard Tests).
-  - Stage 2 (1-Hop Live Source & Compiler Verification): Automatically resolves cited `path:line`
-    anchors against the actual source repository (`±10` lines of real code), attaches Go AST
-    interface implementations / 1-hop error-remap warnings, and queries `gopls symbols` when
-    installed so the coding agent NEVER guesses helper remaps or branch conditions from prose!
-"""
+"""Rank live definitions, direct callees and original assertion candidates separately."""
 from __future__ import annotations
 
 import argparse
 import json
 import os
 import re
-import shutil
-import subprocess
+from pathlib import Path
+from collections import defaultdict
 import sys
 from typing import Any
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
-from extract_v4 import run_go_ast_semantic  # noqa: E402
+from extract_v4 import list_clean_files, resolve_repo_sha, run_go_ast_semantic
+from pack_ledger import load_index, qualified, read_ledger, test_links
+from python_surface import analyze_python
+from source_anchors import anchors, check_anchor
 
 
 def _read(path: str) -> str:
@@ -31,18 +24,26 @@ def _read(path: str) -> str:
         return fh.read()
 
 
-def query_gopls_file_symbols(repo: str, rel_file: str) -> list[str]:
-    gopls = shutil.which("gopls") or ("/root/go/bin/gopls" if os.path.isfile("/root/go/bin/gopls") else None)
-    if not gopls or not rel_file.endswith(".go"):
-        return []
-    full = os.path.join(repo, rel_file)
-    if not os.path.isfile(full):
-        return []
-    try:
-        out = subprocess.check_output([gopls, "symbols", full], cwd=repo, text=True, stderr=subprocess.DEVNULL, timeout=10)
-        return [ln.strip() for ln in out.splitlines() if ln.strip()][:20]
-    except Exception:
-        return []
+def rank(token, definition):
+    name = definition["name"]
+    full = qualified(definition)
+    receiver = definition.get("receiver")
+    aliases = [full, definition["file"] + ":" + full]
+    if receiver:
+        aliases += [receiver + "." + name, definition["pkg"] + ".(" + receiver + ")." + name]
+    aliases += [definition["file"] + ":" + name]
+    if token in aliases:
+        return 0
+    if token == name:
+        return 1
+    if "." in token or "/" in token or ":" in token:
+        return 5
+    if token.casefold() == name.casefold():
+        return 2
+    words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name).replace("_", " ")
+    if token.casefold() in words.casefold().split() or name.endswith(token) and token[:1].isupper():
+        return 3
+    return 4 if token.casefold() in name.casefold() else 5
 
 
 def resolve_two_stage_context(
@@ -54,147 +55,178 @@ def resolve_two_stage_context(
     max_source_hops: int = 4,
     context_radius: int = 10,
 ) -> dict[str, Any]:
-    repo_abs = os.path.abspath(repo)
-    pack_abs = os.path.abspath(pack_dir)
-    pack_reads: list[str] = []
+    root, pack = Path(repo).resolve(), Path(pack_dir).resolve()
+    gen = pack / "generated"
+    commit = resolve_repo_sha(str(root))[1]
+    tokens = list(dict.fromkeys(t for t in re.split(r"[\s,|]+", query) if t))
+    unresolved, ambiguous, matched_docs, hops = [], [], [], []
+    reads, admitted, index = [], None, {}
+    result = {"resolver_version": "v4.1", "query": query, "commit_sha": commit,
+              "stage1_pack_files_read": reads, "stage1_matched_docs": matched_docs,
+              "stage2_live_source_hops": hops, "unresolved_anchors": unresolved,
+              "ambiguous_symbols": ambiguous, "complete": False,
+              "stage2_live_source_hops_count": 0, "stage1_pack_reads_count": 0}
+    try:
+        if (gen / "index.json").exists():
+            index = load_index(gen, commit)
+            reads.append("generated/index.json")
+        if (gen / "surface-denominator.json").exists():
+            summary = json.loads((gen / "surface-denominator.json").read_text())
+            if "ledger" in summary or "ledger" in index or summary.get("summary_only"):
+                if "ledger" not in index:
+                    raise ValueError("missing postings index")
+                data = read_ledger(gen, "inventory", commit, summary["ledger"], select={"admitted_files"})
+                admitted = data["admitted_files"]
+        elif (gen / "inventory").exists():
+            raise ValueError("missing inventory summary")
+    except (OSError, EOFError, ValueError, KeyError, TypeError) as exc:
+        unresolved.append({"reason": "incomplete_ledger", "detail": str(exc)})
+        return result
+    if admitted is None:
+        admitted = list_clean_files(str(root))[0]
+    admitted = set(admitted)
+    cache = {}
+    lines = {}
 
-    def read_pack(rel: str) -> str:
-        p = os.path.join(pack_abs, rel)
-        if os.path.isfile(p):
-            if rel not in pack_reads:
-                pack_reads.append(rel)
-            return _read(p)
-        return ""
+    def read_source(file):
+        if file not in lines:
+            lines[file] = _read(str(root / file)).splitlines()
+        return lines[file]
 
-    _ = read_pack("AGENTS.md")
-    idx_raw = read_pack("generated/index.json")
-    idx = json.loads(idx_raw) if idx_raw else {}
+    def valid(file, spec, doc):
+        reason = check_anchor(root, file, spec, cache)
+        if reason or file not in admitted:
+            unresolved.append({"file": file, "line": spec, "doc": doc, "reason": reason or "excluded"})
+            return False
+        return True
 
-    tokens = [t for t in re.split(r"[\s,/|:]+", query.strip()) if len(t) >= 2]
-    doc_scores: dict[str, int] = {}
-
-    for bucket in ("routes", "symbols", "redis_keys", "env_vars", "guard_tests"):
-        bmap = idx.get(bucket, {})
-        for k, doc_list in bmap.items():
-            for tok in tokens:
-                if tok.lower() == k.lower():
-                    for d in doc_list:
-                        doc_scores[d] = doc_scores.get(d, 0) + 10
-                elif tok.lower() in k.lower():
-                    for d in doc_list:
-                        doc_scores[d] = doc_scores.get(d, 0) + 4
-
-    for d, headings in idx.get("doc_toc", {}).items():
-        if d == "AGENTS.md":
+    scores = defaultdict(int)
+    for bucket in ("symbols", "routes", "guard_tests", "redis_keys", "env_vars"):
+        for key, docs in index.get(bucket, {}).items():
+            for token in tokens:
+                if token.casefold() in key.casefold():
+                    for doc in docs:
+                        scores[doc] += 10 if token == key else 1
+    # Include matching text even when documents have no postings for a topic.
+    docs = {}
+    for path in sorted(pack.rglob("*.md")):
+        if not path.resolve().is_relative_to(pack):
             continue
-        joined_h = " ".join(headings).lower()
-        for tok in tokens:
-            if tok.lower() in joined_h or tok.lower() in d.lower():
-                doc_scores[d] = doc_scores.get(d, 0) + 3
+        rel = path.relative_to(pack).as_posix()
+        text = _read(str(path))
+        reads.append(rel)
+        matched = [line for line in text.splitlines() if any(t.casefold() in line.casefold() for t in tokens)]
+        if matched:
+            scores[rel] += 1
+            docs[rel] = matched
+    cited = []
+    for rel in sorted(docs, key=lambda d: (-scores[d], d)):
+        if len(matched_docs) < max_docs:
+            matched_docs.append({"doc": rel, "score": scores[rel], "excerpts": docs[rel]})
+        for line in docs[rel]:
+            for file, spec in anchors(line):
+                if valid(file, spec, rel) and spec:
+                    cited.append((file, int(spec.split("-")[0])))
+    for file, spec in anchors(query):
+        if valid(file, spec, "query") and spec:
+            cited.insert(0, (file, int(spec.split("-")[0])))
 
-    if not doc_scores and os.path.isfile(os.path.join(pack_abs, "details/auto-explicit-truths.md")):
-        doc_scores["details/auto-explicit-truths.md"] = 1
-
-    selected_docs = [d for d, _ in sorted(doc_scores.items(), key=lambda kv: (-kv[1], kv[0]))[:max_docs]]
-
-    matched_excerpts: list[dict[str, Any]] = []
-    anchor_candidates: list[tuple[str, int]] = []
-    anchor_re = re.compile(
-        r"`([A-Za-z0-9_./-]+\.(?:go|ts|tsx|vue|js|mjs|py|rs|java|yaml|yml|sql))(?::(\d+))?(?:-\d+)?`"
-    )
-
-    for d in selected_docs:
-        txt = read_pack(d)
-        lines = txt.splitlines()
-        hit_lines: list[str] = []
-        for i, ln in enumerate(lines):
-            if any(tok.lower() in ln.lower() for tok in tokens):
-                win = lines[max(0, i - 1) : min(len(lines), i + 3)]
-                snippet = "\n".join(win)
-                hit_lines.append(snippet)
-                for am in anchor_re.finditer(snippet):
-                    rpath = am.group(1)
-                    lno = int(am.group(2)) if am.group(2) else 1
-                    if os.path.isfile(os.path.join(repo_abs, rpath)):
-                        anchor_candidates.append((rpath, lno))
-                if len(hit_lines) >= 6:
-                    break
-        matched_excerpts.append({
-            "doc": d,
-            "score": doc_scores.get(d, 0),
-            "excerpts": hit_lines if hit_lines else lines[:18],
-        })
-        if not anchor_candidates:
-            for am in anchor_re.finditer(txt):
-                rpath = am.group(1)
-                lno = int(am.group(2)) if am.group(2) else 1
-                if os.path.isfile(os.path.join(repo_abs, rpath)):
-                    anchor_candidates.append((rpath, lno))
-                    if len(anchor_candidates) >= max_source_hops:
-                        break
-
-    # Fallback: if pack didn't carry a direct file:line for a symbol query, locate via Go AST or git grep
-    sem = run_go_ast_semantic(repo_abs)
-    matched_ast_funcs = []
-    matched_error_remaps = []
-    matched_impls = []
-    for f in sem.get("functions", []):
-        if any(tok.lower() in f["name"].lower() or tok.lower() in f["file"].lower() for tok in tokens):
-            matched_ast_funcs.append(f)
-            if len(anchor_candidates) < max_source_hops:
-                anchor_candidates.append((f["file"], int(f["line"])))
-            if len(matched_ast_funcs) >= 8:
-                break
-    for eb in sem.get("error_boundaries", []):
-        if any(tok.lower() in eb["func"].lower() or tok.lower() in eb["file"].lower() for tok in tokens):
-            matched_error_remaps.append(eb)
-    for im in sem.get("implementations", []):
-        if any(tok.lower() in im["interface"].lower() or tok.lower() in im["implementer"].lower() for tok in tokens):
-            matched_impls.append(im)
-
-    # Deduplicate and read 1-hop live source windows
-    seen_anc: set[tuple[str, int]] = set()
-    source_hops: list[dict[str, Any]] = []
-    for rpath, lno in anchor_candidates:
-        bucket_ln = (lno // 10) * 10
-        if (rpath, bucket_ln) in seen_anc:
+    files = sorted(f for f in admitted if f.endswith((".py", ".go")) and (root / f).is_file()
+                   and (root / f).resolve().is_relative_to(root))
+    go = run_go_ast_semantic(str(root), files) if any(f.endswith(".go") for f in files) else {}
+    python = analyze_python(root, files)
+    defs = go.get("functions", []) + go.get("definitions", []) + python["definitions"]
+    by_name = defaultdict(list)
+    for f in defs:
+        by_name[f["name"]].append(f)
+    primary = []
+    for token in tokens:
+        if list(anchors(token)) or not re.fullmatch(r"(?:[\w./-]+\.(?:go|py):)?[\w.()]+", token):
             continue
-        seen_anc.add((rpath, bucket_ln))
-        full = os.path.join(repo_abs, rpath)
-        if not os.path.isfile(full):
+        ranked = [(rank(token, f), f) for f in defs]
+        best = min((r for r, _ in ranked), default=5)
+        if best == 5:
+            if not cited or token[:1].isupper() or "." in token:
+                unresolved.append({"symbol": token, "reason": "no_definition"})
             continue
-        flines = _read(full).splitlines()
-        s_idx = max(0, lno - 1 - context_radius)
-        e_idx = min(len(flines), lno + context_radius)
-        numbered = [f"{idx + 1}: {flines[idx]}" for idx in range(s_idx, e_idx)]
-        source_hops.append({
-            "file": rpath,
-            "anchor_line": lno,
-            "range": f"{s_idx + 1}-{e_idx}",
-            "code": "\n".join(numbered),
-            "gopls_symbols": query_gopls_file_symbols(repo_abs, rpath)[:10],
-        })
-        if len(source_hops) >= max_source_hops:
-            break
+        matches = [f for r, f in ranked if r == best]
+        if best == 4:
+            unresolved.append({"symbol": token, "reason": "substring_only"})
+        if len(matches) > 1:
+            ambiguous.append({"symbol": token, "candidates": [f["file"] + ":" + qualified(f) for f in matches]})
+        primary.extend((best, f) for f in matches)
 
-    return {
-        "resolver_version": "v4.0-two-stage",
-        "query": query,
-        "stage1_pack_reads_count": len(pack_reads),
-        "stage1_pack_files_read": pack_reads,
-        "stage1_matched_docs": matched_excerpts,
-        "stage2_live_source_hops_count": len(source_hops),
-        "stage2_live_source_hops": source_hops,
+    seen, selected, direct = set(), [], []
+    def add(f, kind):
+        key = (f["file"], f["line"], f["end_line"])
+        if key in seen:
+            return
+        seen.add(key)
+        if len(hops) >= max_source_hops:
+            if kind == "definition":
+                unresolved.append({"symbol": qualified(f), "reason": "display_limit"})
+            return
+        source = read_source(f["file"])
+        start, end = f["line"], f["end_line"]
+        if not 1 <= start <= end <= len(source):
+            unresolved.append({"symbol": qualified(f), "reason": "out_of_bounds"})
+            return
+        hops.append({"file": f["file"], "anchor_line": start, "range": f"{start}-{end}",
+                     "kind": kind, "symbol": qualified(f),
+                     "code": "\n".join(f"{n}: {source[n - 1]}" for n in range(start, end + 1))})
+        selected.append(f)
+
+    for _, f in sorted(primary, key=lambda pair: pair[0]):
+        add(f, "definition")
+    if not primary and not unresolved:
+        for file, line in cited:
+            enclosing = [f for f in defs if f["file"] == file and f["line"] <= line <= f["end_line"]]
+            if enclosing:
+                add(min(enclosing, key=lambda f: f["end_line"] - f["line"]), "cited_definition")
+            elif not file.endswith((".go", ".py")) and len(hops) < max_source_hops:
+                add({"file": file, "pkg": "", "name": "", "line": max(1, line - context_radius),
+                     "end_line": min(len(read_source(file)), line + context_radius)}, "context")
+            else:
+                unresolved.append({"file": file, "line": line, "reason": "no_enclosing_definition"})
+    for f in list(selected):
+        for call in f.get("calls", []):
+            name = call["name"]
+            candidates = by_name[name.split(".")[-1]]
+            related = [c for c in candidates if qualified(c) == name or
+                       ("." not in name and c["pkg"] == f["pkg"] and not c.get("receiver")) or
+                       ("." in name and c.get("receiver") and c.get("receiver") == f.get("receiver")
+                        and c["pkg"] == f["pkg"])]
+            direct.append(dict(call, caller=qualified(f), targets=[qualified(c) for c in related]))
+            if len(related) == 1:
+                add(related[0], "direct_call")
+
+    wanted = {(f["file"], qualified(f)) for f in selected}
+    links = []
+    for row in test_links(go, python):
+        if (row["source"], row["qualified"]) not in wanted:
+            continue
+        source = read_source(row["file"])
+        row["assertions"] = [{"line": n, "code": source[n - 1].strip()} for n in row["assertion_lines"]]
+        links.append(row)
+    if not hops and not unresolved:
+        unresolved.append({"reason": "no_matching_definition_or_anchor"})
+    result.update({
+        "stage1_pack_reads_count": len(reads), "stage2_live_source_hops_count": len(hops),
+        "direct_calls": direct, "test_candidates": links,
+        "test_gap": None if links else "No unambiguous direct test call. Inspect adjacent branches independently.",
+        "complete": bool(hops) and not unresolved and not ambiguous,
         "compiler_ast_matches": {
-            "functions": matched_ast_funcs[:6],
-            "interface_implementations": matched_impls[:6],
-            "error_boundary_alerts": matched_error_remaps[:6],
-        },
-    }
+            "functions": selected,
+            "interface_implementations": [im for im in go.get("implementations", [])
+                                          if any(t in im["interface"] or t in im["implementer"] for t in tokens)],
+            "error_boundary_alerts": [e for e in go.get("error_boundaries", [])
+                                      if any(e["file"] == f["file"] and f["line"] <= e["line"] <= f["end_line"]
+                                             for f in selected)]}})
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Two-stage V4 Knowledge Pack + 1-Hop Live Source/LSP Resolver")
+    ap = argparse.ArgumentParser(description="Two-stage V4 Knowledge Pack + 1-Hop Live AST Resolver")
     ap.add_argument("--repo", required=True)
     ap.add_argument("--pack", required=True)
     ap.add_argument("--query", required=True)
@@ -211,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.json_out, "w", encoding="utf-8") as fh:
             json.dump(bundle, fh, ensure_ascii=False, indent=2)
     print(json.dumps(bundle, ensure_ascii=False, indent=2))
-    return 0
+    return 0 if bundle["complete"] else 1
 
 
 if __name__ == "__main__":

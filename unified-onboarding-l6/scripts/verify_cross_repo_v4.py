@@ -201,12 +201,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--candidate-ca", default=None, help="Candidate (N) CodingAgent tree")
     ap.add_argument("--baseline-web", default=None, help="Baseline (N-1) Web tree")
     ap.add_argument("--candidate-web", default=None, help="Candidate (N) Web tree")
+    ap.add_argument("--strict-v4", action="store_true", help="Check pinned Craft document and both source roots")
+    ap.add_argument("--contracts", default=os.path.join(os.path.dirname(__file__), "../packs/cross-repo-contracts.md"))
     ap.add_argument("--json-out", default=None)
     args = ap.parse_args(argv)
 
     failures: list[str] = []
     warnings: list[str] = []
 
+    if args.strict_v4:
+        if not (args.web and args.ca):
+            failures.append("Craft strict checks require both roots")
+        else:
+            from verify_pack_v4 import check_v4_anti_hallucination_gates, resolve_repo_sha, check_docs
+            docs = {"cross-repo-contracts.md": _read(args.contracts)}
+            roots = {k: (p, resolve_repo_sha(p)[1]) for k, p in [("Web", args.web), ("CodingAgent", args.ca)]}
+            failures.extend(check_docs(docs, roots)[0])
+            failures.extend(check_v4_anti_hallucination_gates(docs, []))
+    if not any((args.web and args.ca, args.baseline_ca and args.candidate_ca,
+                args.baseline_web and args.candidate_web)):
+        failures.append("NOT_RUN: no applicable Craft pair provided")
     if args.web and args.ca:
         f_s, w_s = check_static_cross_repo(args.web, args.ca)
         failures.extend(f_s)

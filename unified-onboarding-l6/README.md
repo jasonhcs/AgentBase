@@ -1,17 +1,19 @@
 # Unified Onboarding & L6 Verification Suite（`v4.0-unified`）
 
+**执行顺序以[修订方案](business-understanding-optimization.md)和[四栏协议](references/wave2-four-column-protocol.md)为准。** 先封无题独立答卷，完整组随后从零分片编目、后置补漏。禁止预发固定目录、评审分母和历史回执。分片、记录与检索命令见[工具预检说明](references/preflight.md)。以下为工程工具说明，未取得试跑授权。
+
 本目录将三套独立演进的工程能力整合为**单一可执行、可跨仓复用的陌生/存量工程深度理解与高质量改码验证系统**：
 
 1. **冷启动隔离与防毒丸快照层**（承接 [phase-1/README.md](../docs/project-onboarding/phase-1/README.md)）
    - 原子防覆盖（fail-closed no-clobber）创建隔离快照；
    - 自动硬排除敏感凭据（`.env*`、`*.pem`、`*.key`）、海量临时运行产物（如 `Web/.dev-tmp`）、停维子模块及过期架构毒丸文档（如根目录历史 `agent-core` 文档），阻断软链接目录逃逸。
 2. **编译器级多语言抽取 + 四栏防漂移知识包 + 两段式回源层**（升级自 `repo-onboarding-v3`）
-   - 使用 Go 原生编译器标准库 `go/ast`（[scripts/go_ast_semantic.go](scripts/go_ast_semantic.go)）、Python `ast` 及 TS/JS 依赖图与 Tarjan 强连通分量（SCC）环检测（[scripts/extract_v4.py](scripts/extract_v4.py)），生成可审计业务表面分母账本 `generated/surface-denominator.json`；
+   - 使用 Go 原生编译器标准库 `go/ast`（[scripts/go_ast_semantic.go](scripts/go_ast_semantic.go)）、Python `ast` 及 TS/JS 依赖图与 Tarjan 强连通分量（SCC）环检测（[scripts/extract_v4.py](scripts/extract_v4.py)），生成静态候选分片账本 `generated/inventory/manifest.json` 及导航摘要；
    - 保留 700:1–1600:1 五级容量硬预算、`generated/index.json` 单读倒排索引、`findings.json` 自失效源码指纹与 `--prev-snapshot` 防丢检查，新增 RSI v4.2 四类高频幻觉静态拦截（[scripts/verify_pack_v4.py](scripts/verify_pack_v4.py)）；
-   - 通过两段式上下文路由器（[scripts/resolve_context.py](scripts/resolve_context.py)）将“知识包 ≤4 次极速读取”与“锚点 `path:line` 自动 1 跳源码展开 + `gopls` 符号补齐”结合，消除纯闭卷摘要引发的一跳辅助函数误判。
+   - 通过两段式上下文路由器（[scripts/resolve_context.py](scripts/resolve_context.py)）将“按需查完整索引”与“锚点 `path:line` 自动 1 跳源码展开 + AST 定义”结合，消除纯闭卷摘要引发的一跳辅助函数误判。
 3. **无答案理解自验证 + L6 双轨双版本改码回放层**（升级自 [L6 调研记录](../docs/agent-project-understanding-l6/README.md)）
    - **理解自验证（`verify-understanding`）**：无需人工预写标准答案，每条核心业务规则通过**「未修改原仓必绿（证真，防幻觉）+ 源码锚点单点变异必红（证深，防空壳断言）」**双重执行核验；
-   - **改码双版回放（`verify-patch`）**：在 `$TMPDIR` 两个全新隔离副本（`parent` vs `candidate`）上强制执行 `--prod-only-patch`，同步回放目标修复（`F -> P`）、**Track A 改前实现无关盲契约 + Track B 改后补丁感知差异测试**（`P -> P`）及架构与跨仓 `N / N-1` 向后兼容门禁（[scripts/verify_cross_repo_v4.py](scripts/verify_cross_repo_v4.py)）。
+   - **改码双版回放（`verify-patch`）**：在 `$TMPDIR` 两个全新隔离副本（`parent` vs `candidate`）上仅接受生产变更，同步回放目标修复（`F -> P`）、**Track A 改前实现无关盲契约 + Track B 改后补丁感知差异测试**（`P -> P`）及架构与跨仓 `N / N-1` 向后兼容门禁（[scripts/verify_cross_repo_v4.py](scripts/verify_cross_repo_v4.py)）。
 
 ---
 
@@ -29,13 +31,13 @@ unified-onboarding-l6/
 │   ├── go_ast_semantic.go             # 第 2 棒：Go 编译器级 AST 语义/接口实现/错误重映射分析器
 │   ├── extract_v4.py                  # 第 2 棒：多语言表面分母、依赖图与倒排索引抽取器
 │   ├── verify_pack_v4.py              # 第 2 棒：V4 容量、锚点、AST 实参与四类防幻觉静态门禁
-│   ├── resolve_context.py             # 第 2→3 棒：知识包路由 + 1 跳真实源码与 gopls 展开器
+│   ├── resolve_context.py             # 第 2→3 棒：知识包路由 + 1 跳真实源码与 AST 展开器
 │   ├── verify_cross_repo_v4.py        # 第 2/3 棒：跨仓 6 平面对账与 N / N-1 破坏性变更拦截器
 │   ├── l6_verify_engine.py            # 第 3 棒：原仓绿/变异红自验证 + 双版本隔离补丁回放引擎
-│   └── run_live_verification.py       # 三套真实工程端到端实测复现入口
+│   └── run_live_verification.py       # 工具自检入口，不作 Agent 实证
 ├── packs/
-│   ├── CodingAgent/                   # 刷新至最新 HEAD 并增补表面分母的 CodingAgent V4 知识包
-│   ├── Web/                           # 刷新至最新 HEAD 并增补表面分母的 Craft Web V4 知识包
+│   ├── CodingAgent/                   # 固定至归档提交 并增补表面分母的 CodingAgent V4 知识包
+│   ├── Web/                           # 固定至归档提交 并增补表面分母的 Craft Web V4 知识包
 │   ├── cockpit/                       # 全新陌生第 3 工程（TypeScript 全栈）零先验冷启动 V4 知识包
 │   └── cross-repo-contracts.md        # Web ↔ CodingAgent 跨仓耦合契约账本
 ├── tests/
@@ -62,31 +64,21 @@ python3 scripts/extract_v4.py /tmp/new_repo_snap ./packs/new_repo --write-digest
 python3 scripts/extract_v4.py /tmp/new_repo_snap ./packs/new_repo --index-only
 python3 scripts/verify_pack_v4.py ./packs/new_repo /tmp/new_repo_snap --check-single-read-index --check-doc-consistency --strict-v4
 
-# Step 4: 执行「原仓必绿 + 锚点变异必红」无答案行为自验证
-python3 scripts/l6_verify_engine.py verify-understanding --repo /path/to/new_repo --spec ./understanding_spec.json
 ```
 
-### 2. 对存量或已接入工程执行高质量改码与 L6 双版验收
+### 2. 对存量或已接入工程回源和验收
 
 ```bash
-# Step 1: 改前两段式精准取证（≤4 次知识包路由 + 自动 1 跳源码与 gopls 符号展开）
-python3 scripts/resolve_context.py --repo /data/project/CodingAgent --pack ./packs/CodingAgent --query "Wrap WithCause ErrResourceNotFound"
-
-# Step 2: 交付生产补丁后，在 $TMPDIR 双隔离树回放目标修复（F->P）、双轨契约（P->P）与跨仓 N-1 门禁
-python3 scripts/l6_verify_engine.py verify-patch \
-  --repo /data/project/CodingAgent \
-  --candidate-overlay-dir /tmp/candidate_prod_only \
-  --test-overlay-dir /tmp/track_a_and_b_tests \
-  --target-cmd "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestTarget ./..." \
-  --contract-cmd "cd servers/forge-agent && go test -mod=readonly -count=1 ./..." \
-  --gate-cmd "python3 scripts/verify_cross_repo_v4.py --baseline-ca {PARENT} --candidate-ca {CANDIDATE}"
+python3 scripts/resolve_context.py --repo "$CA" --pack packs/CodingAgent --query "Wrap WithCause ErrResourceNotFound"
+python3 scripts/verify_cross_repo_v4.py --web "$WEB" --ca "$CA" --strict-v4
 ```
+
+[预检与引擎接口](references/preflight.md)列明分母、预测、首稿、独立双轨及保管记录的交接状态。正式运行须另获授权。禁止共享依赖或合并测试目录。
 
 ### 3. 运行单测与复现实测报告
 
 ```bash
-pytest -v tests/test_unified_suite.py
-python3 scripts/run_live_verification.py
+python3 -m pytest -q -p no:cacheprovider tests/
 ```
 
-完整实测数据、拦截反例与 SHA-256 证据见 [receipts/verification-report.md](receipts/verification-report.md) 与 [receipts/summary.json](receipts/summary.json)。
+历史工具运行记录（不可作当前通过证明）见 [receipts/verification-report.md](receipts/verification-report.md) 与 [receipts/summary.json](receipts/summary.json)。

@@ -1,8 +1,8 @@
 {
   "extractor_version": "v4.0-unified",
-  "generated_at": "2026-12-27T13:16:46.347862+00:00",
+  "generated_at": "2026-12-27T15:25:54.317127+00:00",
   "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
-  "clean_tracked_files": 316,
+  "clean_tracked_files": 476,
   "quarantine_filtered_counts": {
     "secrets": 0,
     "noise_dirs": 0,
@@ -10,19 +10,21 @@
     "excluded_globs": 0
   },
   "top_dir_file_counts": {
-    "server": 158,
+    "server": 159,
     "web": 102,
-    "spec": 17,
-    "poc": 16,
+    ".cursor": 101,
+    "spec": 76,
+    "poc": 15,
     ".aiContext": 13,
-    ".": 9,
+    ".": 8,
+    ".codebuddy": 1,
     "docs": 1
   },
   "test_file_counts": {
-    "total": 87,
+    "total": 128,
     "go": 0,
     "ts_js": 87,
-    "python": 0
+    "python": 41
   },
   "go_manifests": {},
   "missing_go_sum_modules": [],
@@ -32,5 +34,11 @@
     "server/package.json": {"name": "cockpit-server", "scripts": ["build", "dev", "start", "test", "test:watch", "typecheck"]},
     "web/package.json": {"name": "cockpit-web", "scripts": ["build", "dev", "preview", "test", "test:watch", "typecheck"]}
   },
-  "python_manifests": []
+  "python_manifests": [],
+  "ledger": {
+    "path": "inventory/manifest.json",
+    "sha256": "2471097c2bcdc1d0f242be4fba35df8646398dd5eb68cca739e98031bd1aa6ec",
+    "version": "v4.1",
+    "counts": {"admitted_files": 476, "go_modules": 0, "go_test_modules": 0, "js_test_scripts": 3, "python_config": 67, "python_definitions": 325, "python_dependencies": 859, "python_effects": 0, "python_enqueue": 0, "python_extension_classes": 1, "python_guards": 0, "python_models": 0, "python_plugins": 0, "python_routes": 0, "python_signals": 0, "python_tasks": 0, "python_test_files": 41, "python_tests": 351, "python_unresolved": 0, "python_writes": 10, "redis_keys": 0, "repository": 1, "tables": 12, "test_links": 148, "ts_js_cycles": 0, "ts_js_cycles_sample": 0, "ts_js_dependencies": 164, "ts_js_guards": 13, "ts_js_routes": 55, "ts_js_top15_fan_in_hubs": 15, "ts_js_top15_fan_out_hubs": 15}
+  }
 }

@@ -1,21 +1,22 @@
 {
   "extractor_version": "v4.0-unified",
-  "generated_at": "2026-12-27T13:15:59.235100+00:00",
+  "generated_at": "2026-12-27T15:25:51.470965+00:00",
   "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
-  "clean_tracked_files": 2319,
+  "clean_tracked_files": 2315,
   "quarantine_filtered_counts": {
     "secrets": 6,
-    "noise_dirs": 4,
+    "noise_dirs": 1,
     "quarantined_docs": 1,
-    "excluded_globs": 14
+    "excluded_globs": 9
   },
   "top_dir_file_counts": {
-    "servers": 2187,
+    "servers": 2184,
     ".cursor": 48,
-    "scripts": 42,
+    "scripts": 40,
     ".codebuddy": 19,
     ".ci": 11,
     ".": 10,
+    "docs": 1,
     "pkg": 1,
     "spec": 1
   },
@@ -47,5 +48,11 @@
     "servers/token-usage-dashboard/server/package.json": {"name": "token-usage-dashboard-server", "scripts": ["backfill", "build", "dev", "format", "lint", "migrate", "pull:once", "start", "test"]},
     "servers/token-usage-dashboard/web/package.json": {"name": "token-usage-dashboard-web", "scripts": ["build", "dev", "format", "lint", "preview"]}
   },
-  "python_manifests": []
+  "python_manifests": [],
+  "ledger": {
+    "path": "inventory/manifest.json",
+    "sha256": "58dd7dfc4f079d7c708d6ab7e54774d5f68b952fdea7326b537cd6ed581e103b",
+    "version": "v4.1",
+    "counts": {"admitted_files": 2315, "go_definitions": 3467, "go_error_boundaries": 309, "go_functions": 4798, "go_implementations": 32, "go_interface_candidates": 233, "go_interfaces": 124, "go_modules": 5, "go_routes": 3, "go_test_modules": 5, "go_tests": 1272, "go_unresolved": 25, "js_test_scripts": 11, "python_config": 150, "python_definitions": 313, "python_dependencies": 299, "python_effects": 27, "python_enqueue": 0, "python_extension_classes": 6, "python_guards": 0, "python_models": 0, "python_plugins": 0, "python_routes": 0, "python_signals": 3, "python_tasks": 0, "python_test_files": 9, "python_tests": 107, "python_unresolved": 3, "python_writes": 25, "redis_keys": 53, "repository": 1, "tables": 65, "test_links": 6434, "ts_js_cycles": 1, "ts_js_cycles_sample": 1, "ts_js_dependencies": 771, "ts_js_guards": 18, "ts_js_routes": 70, "ts_js_top15_fan_in_hubs": 15, "ts_js_top15_fan_out_hubs": 15}
+  }
 }

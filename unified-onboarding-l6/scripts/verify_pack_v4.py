@@ -16,6 +16,7 @@ Preserves all V3.1 checks 1-9 AND adds three major V4 upgrades:
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 import glob
 import json
 import os
@@ -27,6 +28,8 @@ from typing import Any
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 from extract_v4 import resolve_repo_sha, run_go_ast_semantic  # noqa: E402
+from pack_ledger import load_index, read_ledger
+from source_anchors import check_docs
 from snapshot_quarantine import _parse_workspace_yaml  # noqa: E402
 
 TIER1_2 = {
@@ -168,7 +171,7 @@ def check_v4_anti_hallucination_gates(
     bare_test_re = re.compile(r"`(Test[A-Z][A-Za-z0-9_]{3,})`")
     neg_or_meta_re = re.compile(r"(禁止|严禁|反例|不要|不得|勿|例如|示例)")
 
-    q_basenames = [os.path.basename(g.rstrip("/*")) for g in quarantined_globs if os.path.basename(g.rstrip("/*"))]
+    q_basenames = [g.rstrip("/*") for g in quarantined_globs if g.rstrip("/*")]
 
     for rel, txt in sorted(all_md.items()):
         in_code = False
@@ -225,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--allowlist-drops", default=None)
     ap.add_argument("--check-single-read-index", action="store_true")
     ap.add_argument("--check-doc-consistency", action="store_true")
+    ap.add_argument("--require-resolved", action="store_true", help="Also block unresolved surface candidates")
     ap.add_argument("--strict-v4", action="store_true", help="Enable RSI v4.2 4 anti-hallucination & quarantine static checks")
     ap.add_argument("--json-out", default=None)
     args = ap.parse_args(argv)
@@ -232,8 +236,8 @@ def main(argv: list[str] | None = None) -> int:
     pack = os.path.abspath(args.pack_dir)
     repo = os.path.abspath(args.repo)
     gen = os.path.join(pack, "generated")
-    git_sha, logical_sha = resolve_repo_sha(repo)
-    valid_shas = {git_sha, logical_sha}
+    _, logical_sha = resolve_repo_sha(repo)
+    valid_shas = {logical_sha}
 
     md_files = sorted(glob.glob(os.path.join(pack, "**/*.md"), recursive=True))
     all_md = {os.path.relpath(p, pack).replace(os.sep, "/"): _read_text(p) for p in md_files}
@@ -288,39 +292,38 @@ def main(argv: list[str] | None = None) -> int:
             if not os.path.isfile(os.path.join(gen, fn)):
                 errors.append(f"MISSING_V3_JSON: generated/{fn}")
 
-    # 4. Repo-relative file:line bounds
-    top_entries = set(os.listdir(repo))
-    line_cache: dict[str, int] = {}
-    seen_paths: set[str] = set()
-    for rel, txt in all_md.items():
-        for m in re.finditer(
-            r"`([A-Za-z0-9_./-]+\.(?:go|ts|tsx|vue|js|mjs|cjs|yaml|yml|json|sql|sh|ps1|py|rs|java|kt|swift|proto|conf|mdc))(?::([0-9,-]+))?`",
-            txt,
-        ):
-            ref, lspec = m.group(1), m.group(2)
-            if "*" in ref or ref.startswith(("generated/", "details/")):
-                continue
-            if ref.split("/")[0] not in top_entries:
-                continue
-            full = os.path.join(repo, ref)
-            if ref not in seen_paths:
-                seen_paths.add(ref)
-                checked_paths += 1
-                if not os.path.exists(full):
-                    ctx_win = txt[max(0, m.start() - 45) : m.end() + 25]
-                    if not re.search(r"已删|不存在|删除|deleted|removed|隔离", ctx_win, re.I):
-                        errors.append(f"MISSING_REPO_PATH in {rel}: {ref}")
-                    continue
-            if lspec and os.path.isfile(full):
-                if full not in line_cache:
-                    with open(full, "rb") as fh:
-                        line_cache[full] = sum(1 for _ in fh)
-                max_ln = line_cache[full]
-                for num in re.findall(r"\d+", lspec):
-                    ln = int(num)
-                    checked_lines += 1
-                    if ln < 1 or ln > max_ln:
-                        errors.append(f"LINE_OUT_OF_BOUNDS in {rel}: {ref}:{ln} (max {max_ln})")
+    # 4. No suffix guessing. Only repository-root paths are accepted.
+    doc_errors, checked_paths, checked_lines = check_docs(all_md, {"repo": (repo, logical_sha)},
+                                                         strict=args.strict_v4)
+    errors.extend(doc_errors)
+    surface_status, unresolved_count = "NOT_CHECKED", None
+    if args.require_resolved or (args.strict_v4 and not args.allow_missing_json):
+        try:
+            index = load_index(gen, logical_sha)
+            surface = json.loads((Path(gen) / "surface-denominator.json").read_text())
+            surface_status = surface.get("coverage_status", "NOT_CHECKED")
+            unresolved_count = surface.get("unresolved_count")
+            if args.require_resolved and surface_status != "STATIC_ONLY":
+                errors.append("UNRESOLVED_SURFACE: static closure unavailable")
+            if args.require_resolved or "ledger" in surface or "ledger" in index or surface.get("summary_only"):
+                if "ledger" not in index:
+                    raise ValueError("missing postings ledger")
+                rows = read_ledger(gen, "inventory", logical_sha, surface["ledger"])
+                actual_gaps = len(rows.get("go_unresolved", [])) + len(rows.get("python_unresolved", []))
+                blocked = bool(actual_gaps or rows.get("missing_routes") or rows.get("extra_routes"))
+                expected_status = "BLOCKED" if blocked else "STATIC_ONLY"
+                if actual_gaps != unresolved_count or surface_status != expected_status:
+                    errors.append("LEDGER_STATUS_MISMATCH: unresolved count or status changed")
+                for k, count in surface["denominator_counts"].items():
+                    kind = {"go_functions_and_methods": "go_functions", "go_interface_implementations": "go_implementations",
+                            "sql_or_orm_tables": "tables", "redis_or_prefixed_keys": "redis_keys"}.get(k, k)
+                    if kind in rows and len(rows[kind]) != count:
+                        errors.append(f"LEDGER_COUNT_MISMATCH: {k}")
+                for fn in ["test-map", "dep-graph", "repo-map"]:
+                    if json.loads((Path(gen) / (fn + ".json")).read_text()).get("ledger") != surface["ledger"]:
+                        errors.append(f"INCOMPLETE_LEDGER in {fn}")
+        except (OSError, EOFError, ValueError, TypeError, KeyError) as exc:
+            errors.append(f"INCOMPLETE_LEDGER: {exc}")
 
     # 5. Self-Invalidating Fingerprint Probe
     findings_p = os.path.join(gen, "findings.json")
@@ -372,11 +375,13 @@ def main(argv: list[str] | None = None) -> int:
         _, q_docs = _parse_workspace_yaml(args.manifest, label)
         s_errs = check_v4_anti_hallucination_gates(all_md, q_docs)
         v4_strict_errors = len(s_errs)
-        errors.extend(s_errs)
+        errors.extend(err for err in s_errs if err not in errors)
 
     exit_code = 1 if errors else 0
     summary = {
-        "verifier_version": "v4.0-unified",
+        "verifier_version": "v4.1",
+        "coverage_status": surface_status,
+        "unresolved_count": unresolved_count,
         "pack_dir": pack,
         "repo": repo,
         "commit_sha": logical_sha,
@@ -408,7 +413,7 @@ def main(argv: list[str] | None = None) -> int:
         for e in errors[:40]:
             print("  -", e)
         return 1
-    print(f"ALL V4 CHECKS PASSED (0 errors @ {logical_sha[:12]}).")
+    print(f"Pack integrity OK @ {logical_sha[:12]}. Surface: {surface_status}, unresolved: {unresolved_count}.")
     return 0
 
 

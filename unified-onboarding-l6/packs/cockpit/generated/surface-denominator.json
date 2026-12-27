@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T13:16:46.430814+00:00",
+  "generated_at": "2026-12-27T15:25:54.930933+00:00",
   "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
   "denominator_counts": {
     "go_files_ast_parsed": 0,
@@ -7,27 +7,44 @@
     "go_interfaces": 0,
     "go_interface_implementations": 0,
     "go_routes": 0,
-    "ts_js_routes": 55,
+    "go_interface_candidates": 0,
+    "python_definitions": 325,
+    "python_tests": 351,
     "python_routes": 0,
-    "ts_js_guards": 13,
     "python_guards": 0,
+    "python_models": 0,
+    "python_writes": 10,
+    "python_signals": 0,
+    "python_plugins": 0,
+    "python_tasks": 0,
+    "python_enqueue": 0,
+    "python_config": 67,
+    "python_effects": 0,
+    "python_dependencies": 859,
+    "python_extension_classes": 1,
+    "python_unresolved": 0,
+    "ts_js_routes": 55,
+    "ts_js_guards": 13,
     "go_error_remap_helpers": 0,
     "go_swallowed_error_candidates": 0,
     "sql_or_orm_tables": 12,
-    "redis_or_prefixed_keys": 14
+    "redis_or_prefixed_keys": 0
   },
+  "summary_only": true,
+  "coverage_status": "STATIC_ONLY",
+  "unresolved_count": 0,
   "entrypoints_sample": {
     "go_routes": [],
-    "ts_js_routes": [{"file": "server/src/routes/batch.ts", "line": 80, "method": "POST", "path": "/api/batch"}, {"file": "server/src/routes/batch.ts", "line": 96, "method": "GET", "path": "/api/batch"}, {"file": "server/src/routes/chat.ts", "line": 87, "method": "GET", "path": "/api/chat/sessions"}, {"file": "server/src/routes/diagnosis.ts", "line": 40, "method": "GET", "path": "/api/diagnosis/envs"}, {"file": "server/src/routes/diagnosis.ts", "line": 44, "method": "GET", "path": "/api/diagnosis/query"}, {"file": "server/src/routes/diagnosis.ts", "line": 77, "method": "POST", "path": "/api/diagnosis/sql"}, {"file": "server/src/routes/diagnosis.ts", "line": 98, "method": "GET", "path": "/api/diagnosis/alerts"}, {"file": "server/src/routes/diagnosis.ts", "line": 117, "method": "POST", "path": "/api/diagnosis/alerts/:sig/triage"}, {"file": "server/src/routes/diagnosis.ts", "line": 194, "method": "POST", "path": "/api/diagnosis/alerts/rules/preview"}, {"file": "server/src/routes/diagnosis.ts", "line": 217, "method": "POST", "path": "/api/diagnosis/alerts/rules/apply"}, {"file": "server/src/routes/diagnosis.ts", "line": 259, "method": "POST", "path": "/api/diagnosis/alerts/auto-triage"}, {"file": "server/src/routes/diagnosis.ts", "line": 320, "method": "POST", "path": "/api/diagnosis/alerts/auto-triage/abort"}, {"file": "server/src/routes/diagnosis.ts", "line": 330, "method": "POST", "path": "/api/diagnosis/alerts/batch-apply"}, {"file": "server/src/routes/eval.ts", "line": 11, "method": "GET", "path": "/api/eval/status"}, {"file": "server/src/routes/eval.ts", "line": 17, "method": "GET", "path": "/api/eval/turns"}, {"file": "server/src/routes/eval.ts", "line": 26, "method": "GET", "path": "/api/eval/turns/:tid/:idx"}, {"file": "server/src/routes/eval.ts", "line": 36, "method": "GET", "path": "/api/eval/summary"}, {"file": "server/src/routes/eval.ts", "line": 42, "method": "GET", "path": "/api/eval/last-card"}, {"file": "server/src/routes/eval.ts", "line": 50, "method": "GET", "path": "/api/eval/reports/latest"}, {"file": "server/src/routes/eval.ts", "line": 58, "method": "POST", "path": "/api/eval/reports/generate"}, {"file": "server/src/routes/eval.ts", "line": 65, "method": "GET", "path": "/api/eval/regressions"}, {"file": "server/src/routes/eval.ts", "line": 74, "method": "POST", "path": "/api/eval/regressions/bug-card"}, {"file": "server/src/routes/git.ts", "line": 27, "method": "GET", "path": "/api/git/worktrees"}, {"file": "server/src/routes/git.ts", "line": 29, "method": "POST", "path": "/api/git/worktrees"}, {"file": "server/src/routes/git.ts", "line": 41, "method": "POST", "path": "/api/git/worktrees/:id/select"}, {"file": "server/src/routes/git.ts", "line": 53, "method": "GET", "path": "/api/git/status"}, {"file": "server/src/routes/git.ts", "line": 67, "method": "POST", "path": "/api/git/stage"}, {"file": "server/src/routes/git.ts", "line": 82, "method": "POST", "path": "/api/git/unstage"}, {"file": "server/src/routes/git.ts", "line": 97, "method": "POST", "path": "/api/git/commit"}, {"file": "server/src/routes/git.ts", "line": 122, "method": "POST", "path": "/api/git/push"}],
+    "ts_js_routes": [{"file": "server/src/routes/batch.ts", "line": 77, "method": "POST", "path": "/api/batch"}, {"file": "server/src/routes/batch.ts", "line": 93, "method": "GET", "path": "/api/batch"}, {"file": "server/src/routes/chat.ts", "line": 87, "method": "GET", "path": "/api/chat/sessions"}, {"file": "server/src/routes/diagnosis.ts", "line": 40, "method": "GET", "path": "/api/diagnosis/envs"}, {"file": "server/src/routes/diagnosis.ts", "line": 44, "method": "GET", "path": "/api/diagnosis/query"}, {"file": "server/src/routes/diagnosis.ts", "line": 77, "method": "POST", "path": "/api/diagnosis/sql"}, {"file": "server/src/routes/diagnosis.ts", "line": 98, "method": "GET", "path": "/api/diagnosis/alerts"}, {"file": "server/src/routes/diagnosis.ts", "line": 117, "method": "POST", "path": "/api/diagnosis/alerts/:sig/triage"}, {"file": "server/src/routes/diagnosis.ts", "line": 194, "method": "POST", "path": "/api/diagnosis/alerts/rules/preview"}, {"file": "server/src/routes/diagnosis.ts", "line": 217, "method": "POST", "path": "/api/diagnosis/alerts/rules/apply"}, {"file": "server/src/routes/diagnosis.ts", "line": 259, "method": "POST", "path": "/api/diagnosis/alerts/auto-triage"}, {"file": "server/src/routes/diagnosis.ts", "line": 320, "method": "POST", "path": "/api/diagnosis/alerts/auto-triage/abort"}, {"file": "server/src/routes/diagnosis.ts", "line": 330, "method": "POST", "path": "/api/diagnosis/alerts/batch-apply"}, {"file": "server/src/routes/eval.ts", "line": 11, "method": "GET", "path": "/api/eval/status"}, {"file": "server/src/routes/eval.ts", "line": 17, "method": "GET", "path": "/api/eval/turns"}, {"file": "server/src/routes/eval.ts", "line": 26, "method": "GET", "path": "/api/eval/turns/:tid/:idx"}, {"file": "server/src/routes/eval.ts", "line": 36, "method": "GET", "path": "/api/eval/summary"}, {"file": "server/src/routes/eval.ts", "line": 42, "method": "GET", "path": "/api/eval/last-card"}, {"file": "server/src/routes/eval.ts", "line": 50, "method": "GET", "path": "/api/eval/reports/latest"}, {"file": "server/src/routes/eval.ts", "line": 58, "method": "POST", "path": "/api/eval/reports/generate"}, {"file": "server/src/routes/eval.ts", "line": 65, "method": "GET", "path": "/api/eval/regressions"}, {"file": "server/src/routes/eval.ts", "line": 74, "method": "POST", "path": "/api/eval/regressions/bug-card"}, {"file": "server/src/routes/git.ts", "line": 27, "method": "GET", "path": "/api/git/worktrees"}, {"file": "server/src/routes/git.ts", "line": 29, "method": "POST", "path": "/api/git/worktrees"}, {"file": "server/src/routes/git.ts", "line": 41, "method": "POST", "path": "/api/git/worktrees/:id/select"}, {"file": "server/src/routes/git.ts", "line": 53, "method": "GET", "path": "/api/git/status"}, {"file": "server/src/routes/git.ts", "line": 67, "method": "POST", "path": "/api/git/stage"}, {"file": "server/src/routes/git.ts", "line": 82, "method": "POST", "path": "/api/git/unstage"}, {"file": "server/src/routes/git.ts", "line": 97, "method": "POST", "path": "/api/git/commit"}, {"file": "server/src/routes/git.ts", "line": 122, "method": "POST", "path": "/api/git/push"}],
     "python_routes": []
   },
   "guards_and_middlewares": {
-    "ts_js_guards": [{"file": "server/src/routes/settings.ts", "line": 143, "guard": "validate"}, {"file": "server/src/services/pipelineDriver.ts", "line": 330, "guard": "validate"}, {"file": "server/src/services/pipelineDriver.ts", "line": 335, "guard": "validate"}, {"file": "server/src/services/pipelineDriver.ts", "line": 336, "guard": "validate"}, {"file": "server/src/services/pipelineDriver.ts", "line": 336, "guard": "validate"}, {"file": "server/src/services/pipelineSync.ts", "line": 23, "guard": "validate"}, {"file": "server/src/services/pipelineSync.ts", "line": 151, "guard": "validate"}, {"file": "web/src/components/SettingsModal.tsx", "line": 110, "guard": "validate"}, {"file": "web/src/components/SettingsModal.tsx", "line": 296, "guard": "validate"}, {"file": "web/src/components/SettingsModal.tsx", "line": 297, "guard": "validate"}, {"file": "web/src/components/SettingsModal.tsx", "line": 298, "guard": "validate"}, {"file": "web/src/components/SettingsModal.tsx", "line": 298, "guard": "validate"}, {"file": "web/src/lib/api.ts", "line": 41, "guard": "validate"}],
+    "ts_js_guards": [{"file": "server/src/routes/settings.ts", "line": 143, "guard": "validate"}, {"file": "server/src/services/pipelineDriver.ts", "line": 288, "guard": "validate"}, {"file": "server/src/services/pipelineDriver.ts", "line": 293, "guard": "validate"}, {"file": "server/src/services/pipelineDriver.ts", "line": 294, "guard": "validate"}, {"file": "server/src/services/pipelineDriver.ts", "line": 294, "guard": "validate"}, {"file": "server/src/services/pipelineSync.ts", "line": 23, "guard": "validate"}, {"file": "server/src/services/pipelineSync.ts", "line": 151, "guard": "validate"}, {"file": "web/src/components/SettingsModal.tsx", "line": 110, "guard": "validate"}, {"file": "web/src/components/SettingsModal.tsx", "line": 296, "guard": "validate"}, {"file": "web/src/components/SettingsModal.tsx", "line": 297, "guard": "validate"}, {"file": "web/src/components/SettingsModal.tsx", "line": 298, "guard": "validate"}, {"file": "web/src/components/SettingsModal.tsx", "line": 298, "guard": "validate"}, {"file": "web/src/lib/api.ts", "line": 40, "guard": "validate"}],
     "python_guards": []
   },
   "extension_seams": {
     "go_interface_implementations": [],
-    "python_subclasses": []
+    "python_subclasses": [{"file": ".cursor/skills/agent-pipeline/scripts/_common.py", "line": 42, "class": "TraceWriteError", "bases": ["RuntimeError"], "methods": []}]
   },
   "error_semantics": {
     "one_hop_error_remap_helpers": [],
@@ -35,6 +52,12 @@
   },
   "persistence_sinks": {
     "tables": ["alert_local_overrides", "chat_messages", "chat_sessions", "pipeline_batch_cards", "pipeline_batches", "run_agent_sessions", "run_events", "runs", "token_budgets", "triage_history", "user_prefs", "worktree_settings"],
-    "redis_keys": ["default_api:Glob", "default_api:Read", "default_api:read", "gap:agent-pipeline", "index_miss:auto-gate", "node:child_process", "node:crypto", "node:events", "node:fs", "node:os", "node:path", "node:url", "trace:trace-1", "ws:abc"]
+    "redis_keys": []
+  },
+  "ledger": {
+    "path": "inventory/manifest.json",
+    "sha256": "2471097c2bcdc1d0f242be4fba35df8646398dd5eb68cca739e98031bd1aa6ec",
+    "version": "v4.1",
+    "counts": {"admitted_files": 476, "go_modules": 0, "go_test_modules": 0, "js_test_scripts": 3, "python_config": 67, "python_definitions": 325, "python_dependencies": 859, "python_effects": 0, "python_enqueue": 0, "python_extension_classes": 1, "python_guards": 0, "python_models": 0, "python_plugins": 0, "python_routes": 0, "python_signals": 0, "python_tasks": 0, "python_test_files": 41, "python_tests": 351, "python_unresolved": 0, "python_writes": 10, "redis_keys": 0, "repository": 1, "tables": 12, "test_links": 148, "ts_js_cycles": 0, "ts_js_cycles_sample": 0, "ts_js_dependencies": 164, "ts_js_guards": 13, "ts_js_routes": 55, "ts_js_top15_fan_in_hubs": 15, "ts_js_top15_fan_out_hubs": 15}
   }
 }

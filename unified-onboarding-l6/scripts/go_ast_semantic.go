@@ -1,5 +1,5 @@
 // go_ast_semantic.go: Pure Go stdlib compiler-grade AST analyzer (zero external dependencies).
-// Extracts exact multi-line function/method arities, interface satisfaction pairs, HTTP/RPC routes,
+// Extracts exact multi-line function/method arities, interface method candidates, HTTP route literals,
 // 1-hop error-remapping helpers (errors.Is / WithCause / Wrap), and bare swallowed errors (`_ = call()`).
 package main
 
@@ -16,7 +16,21 @@ import (
 	"strings"
 )
 
+type Call struct {
+	Name string `json:"name"`
+	Line int    `json:"line"`
+}
+
+type Issue struct {
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Reason string `json:"reason"`
+}
+
 type FuncSig struct {
+	Calls      []Call `json:"calls,omitempty"`
+	Assertions []int  `json:"assertions,omitempty"`
+
 	Pkg          string `json:"pkg"`
 	RelDir       string `json:"rel_dir"`
 	File         string `json:"file"`
@@ -63,6 +77,11 @@ type ErrorBoundary struct {
 }
 
 type SemanticReport struct {
+	Tests      []FuncSig       `json:"tests"`
+	Types      []FuncSig       `json:"definitions"`
+	Unresolved []Issue         `json:"unresolved"`
+	Candidates []InterfaceImpl `json:"interface_candidates"`
+
 	GoFilesParsed   int             `json:"go_files_parsed"`
 	Functions       []FuncSig       `json:"functions"`
 	Interfaces      []InterfaceDef  `json:"interfaces"`
@@ -152,9 +171,36 @@ func callName(expr ast.Expr) string {
 	}
 }
 
+// Conservative subset. Receiver/package identity and basic parameter/result
+// types must agree. Embeddings, constraints and named types need go/types.
+func basicSignature(fn *ast.FuncType) string {
+	var b strings.Builder
+	for _, list := range []*ast.FieldList{fn.Params, fn.Results} {
+		b.WriteByte('|')
+		if list == nil {
+			continue
+		}
+		for _, f := range list.List {
+			id, ok := f.Type.(*ast.Ident)
+			if !ok || id.Obj != nil {
+				return ""
+			}
+			switch id.Name {
+			case "string", "int", "bool", "error", "int64", "uint", "float64", "byte":
+			default:
+				return ""
+			}
+			for i := 0; i < len(f.Names) || i == 0; i++ {
+				b.WriteString(id.Name + ",")
+			}
+		}
+	}
+	return b.String()
+}
+
 func main() {
 	repoFlag := flag.String("repo", ".", "Repository root directory")
-	maxFuncs := flag.Int("max-funcs", 5000, "Maximum function signatures to emit")
+	fromList := flag.Bool("files-stdin", false, "restrict to JSON array of admitted files")
 	flag.Parse()
 
 	root, err := filepath.Abs(*repoFlag)
@@ -163,7 +209,18 @@ func main() {
 	}
 
 	fset := token.NewFileSet()
+	allowed := map[string]bool{}
+	if *fromList {
+		var files []string
+		if json.NewDecoder(os.Stdin).Decode(&files) != nil {
+			os.Exit(2)
+		}
+		for _, f := range files {
+			allowed[f] = true
+		}
+	}
 	report := SemanticReport{
+		Types: []FuncSig{}, Tests: []FuncSig{}, Candidates: []InterfaceImpl{}, Unresolved: []Issue{},
 		Functions:       []FuncSig{},
 		Interfaces:      []InterfaceDef{},
 		Implementations: []InterfaceImpl{},
@@ -171,11 +228,13 @@ func main() {
 		ErrorBoundaries: []ErrorBoundary{},
 	}
 
-	typeMethods := map[string]map[string]bool{}
+	typeMethods := map[string]map[string]string{}
+	signatures := map[string]map[string]string{}
 	typeFile := map[string]string{}
 
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
+			report.Unresolved = append(report.Unresolved, Issue{Reason: "walk_error"})
 			return nil
 		}
 		rel, relErr := filepath.Rel(root, path)
@@ -188,22 +247,21 @@ func main() {
 			if skipDirs[name] {
 				return filepath.SkipDir
 			}
-			if strings.HasSuffix(relSlash, "static/team_agent_context/ue") ||
-				strings.HasSuffix(relSlash, "static/team_agent_context/godot") ||
-				strings.HasPrefix(relSlash, "packages/ue-tools") {
-				return filepath.SkipDir
-			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+		isTest := strings.HasSuffix(path, "_test.go")
+		if !d.Type().IsRegular() || !strings.HasSuffix(path, ".go") || (*fromList && !allowed[relSlash]) {
 			return nil
 		}
 
 		fileAst, parseErr := parser.ParseFile(fset, path, nil, 0)
 		if parseErr != nil {
+			report.Unresolved = append(report.Unresolved, Issue{relSlash, 0, "parse_error"})
 			return nil
 		}
-		report.GoFilesParsed++
+		if !isTest {
+			report.GoFilesParsed++
+		}
 		pkgName := fileAst.Name.Name
 		relDir := filepath.ToSlash(filepath.Dir(rel))
 		if relDir == "." {
@@ -213,6 +271,20 @@ func main() {
 		for _, decl := range fileAst.Decls {
 			switch node := decl.(type) {
 			case *ast.GenDecl:
+				if isTest {
+					continue
+				}
+				if node.Tok == token.CONST || node.Tok == token.VAR {
+					for _, spec := range node.Specs {
+						if vs, ok := spec.(*ast.ValueSpec); ok {
+							for _, id := range vs.Names {
+								if id.Name != "_" {
+									report.Types = append(report.Types, FuncSig{Pkg: pkgName, RelDir: relDir, File: relSlash, Name: id.Name, Line: fset.Position(vs.Pos()).Line, EndLine: fset.Position(vs.End()).Line})
+								}
+							}
+						}
+					}
+				}
 				if node.Tok != token.TYPE {
 					continue
 				}
@@ -221,14 +293,21 @@ func main() {
 					if !ok {
 						continue
 					}
+					report.Types = append(report.Types, FuncSig{Pkg: pkgName, RelDir: relDir, File: relSlash, Name: ts.Name.Name, Line: fset.Position(ts.Pos()).Line, EndLine: fset.Position(ts.End()).Line})
 					if iface, ok := ts.Type.(*ast.InterfaceType); ok && iface.Methods != nil {
 						var mnames []string
+						sigs := map[string]string{}
+						signatures[relSlash+":"+ts.Name.Name] = sigs
 						for _, m := range iface.Methods.List {
-							if _, isFn := m.Type.(*ast.FuncType); isFn && len(m.Names) > 0 {
+							if fn, isFn := m.Type.(*ast.FuncType); isFn && len(m.Names) > 0 {
 								for _, id := range m.Names {
+									sigs[id.Name] = basicSignature(fn)
 									mnames = append(mnames, id.Name)
 								}
 							}
+						}
+						if len(mnames) != len(iface.Methods.List) {
+							sigs["?"] = ""
 						}
 						if len(mnames) > 0 {
 							sort.Strings(mnames)
@@ -254,29 +333,48 @@ func main() {
 				startLn := fset.Position(node.Pos()).Line
 				endLn := fset.Position(node.End()).Line
 
-				if recvType != "" {
+				if !isTest && recvType != "" {
 					key := relDir + ":" + pkgName + "." + recvType
 					if typeMethods[key] == nil {
-						typeMethods[key] = map[string]bool{}
+						typeMethods[key] = map[string]string{}
 						typeFile[key] = relSlash
 					}
-					typeMethods[key][node.Name.Name] = true
+					typeMethods[key][node.Name.Name] = basicSignature(node.Type)
 				}
 
-				if len(report.Functions) < *maxFuncs {
-					report.Functions = append(report.Functions, FuncSig{
-						Pkg:          pkgName,
-						RelDir:       relDir,
-						File:         relSlash,
-						Line:         startLn,
-						EndLine:      endLn,
-						Receiver:     recvType,
-						Name:         node.Name.Name,
-						ParamCount:   pCount,
-						IsVariadic:   isVar,
-						ReturnsError: retErr,
+				sig := FuncSig{
+					Pkg:          pkgName,
+					RelDir:       relDir,
+					File:         relSlash,
+					Line:         startLn,
+					EndLine:      endLn,
+					Receiver:     recvType,
+					Name:         node.Name.Name,
+					ParamCount:   pCount,
+					IsVariadic:   isVar,
+					ReturnsError: retErr}
+				if node.Body != nil {
+					ast.Inspect(node.Body, func(n ast.Node) bool {
+						if call, ok := n.(*ast.CallExpr); ok {
+							cn := callName(call.Fun)
+							ln := fset.Position(call.Pos()).Line
+							if cn != "" {
+								sig.Calls = append(sig.Calls, Call{cn, ln})
+							}
+							if isTest && (strings.HasPrefix(cn, "assert.") || strings.HasPrefix(cn, "require.") || cn == "t.Fatalf" || cn == "t.Fatal" || cn == "t.Error" || cn == "t.Errorf" || cn == "t.Fail" || cn == "t.FailNow") {
+								sig.Assertions = append(sig.Assertions, ln)
+							}
+						}
+						return true
 					})
 				}
+				if isTest {
+					if strings.HasPrefix(sig.Name, "Test") {
+						report.Tests = append(report.Tests, sig)
+					}
+					continue
+				}
+				report.Functions = append(report.Functions, sig)
 
 				if node.Body == nil {
 					continue
@@ -298,6 +396,7 @@ func main() {
 							sel = cn[idx+1:]
 						}
 						if routeMethodNames[sel] && len(st.Args) >= 1 {
+							before := len(report.Routes)
 							if lit, ok := st.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
 								unq, uerr := strconv.Unquote(lit.Value)
 								if uerr == nil && strings.HasPrefix(unq, "/") && len(unq) > 1 {
@@ -309,6 +408,10 @@ func main() {
 										InFunc: funcLabel,
 									})
 								}
+							}
+							if before == len(report.Routes) {
+								argument := exprTypeName(st.Args[0])
+								report.Unresolved = append(report.Unresolved, Issue{relSlash, fset.Position(st.Pos()).Line, "nonliteral_or_unrecognized_route: " + cn + "(" + argument + ")"})
 							}
 						}
 						// Error helper remap detection
@@ -387,21 +490,31 @@ func main() {
 		return nil
 	})
 
-	// Match interface implementations (for interfaces with >=1 method, cap total pairs at 300)
+	// Preserve name-only matches separately. Stable order for shard receipts.
 	for _, iface := range report.Interfaces {
 		if len(iface.Methods) == 0 {
 			continue
 		}
 		ifaceFull := iface.Pkg + "." + iface.Name
-		for tKey, mset := range typeMethods {
+		keys := []string{}
+		for k := range typeMethods {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, tKey := range keys {
+			mset := typeMethods[tKey]
+			sigs := signatures[iface.File+":"+iface.Name]
+			proven := strings.HasPrefix(tKey, iface.RelDir+":"+iface.Pkg+".") && len(sigs) == len(iface.Methods)
 			if len(mset) < len(iface.Methods) {
 				continue
 			}
 			allMatch := true
 			for _, reqM := range iface.Methods {
-				if !mset[reqM] {
+				if sig, ok := mset[reqM]; !ok {
 					allMatch = false
 					break
+				} else if sig == "" || sig != sigs[reqM] {
+					proven = false
 				}
 			}
 			if allMatch {
@@ -409,23 +522,21 @@ func main() {
 				if idx := strings.Index(tKey, ":"); idx >= 0 {
 					cleanType = tKey[idx+1:]
 				}
-				report.Implementations = append(report.Implementations, InterfaceImpl{
+				pair := InterfaceImpl{
 					Interface:   ifaceFull,
 					IfaceFile:   iface.File,
 					Implementer: cleanType,
 					ImplFile:    typeFile[tKey],
 					Methods:     iface.Methods,
-				})
-				if len(report.Implementations) >= 300 {
-					break
+				}
+				if proven {
+					report.Implementations = append(report.Implementations, pair)
+				} else {
+					report.Candidates = append(report.Candidates, pair)
 				}
 			}
 		}
-		if len(report.Implementations) >= 300 {
-			break
-		}
 	}
-
 	enc := json.NewEncoder(os.Stdout)
 	_ = enc.Encode(report)
 }

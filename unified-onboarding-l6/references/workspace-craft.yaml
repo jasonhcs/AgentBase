@@ -4,8 +4,7 @@ description: "隔离 5万+ 临时构建噪音、密钥、停维引擎目录及�
 
 repositories:
   Web:
-    default_path: "/data/project/Web"
-    pinned_eval_commit: "410dab617fdca8c8e14f346a0f2b4a0ba0406a09"
+    pinned_eval_commit: "7abe640f4d9bddef81de1808ae5869f8c291b869"
     exclude_globs:
       - ".git/**"
       - ".dev-tmp/**"
@@ -28,8 +27,7 @@ repositories:
         reason: "独立设计系统展示站，修改主站 frontend 时不进入上下文"
 
   CodingAgent:
-    default_path: "/data/project/CodingAgent"
-    pinned_eval_commit: "d02804e7c7ee8c5b46cfb033d7bd811efe952b7f"
+    pinned_eval_commit: "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782"
     exclude_globs:
       - ".git/**"
       - "logs/**"

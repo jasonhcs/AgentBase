@@ -1,21 +1,21 @@
 # Craft Web · 数据模型、唯一写入方与存储契约
 
-> `last_verified_commit`: `410dab617fdca8c8e14f346a0f2b4a0ba0406a09`  
+> `last_verified_commit`: `7abe640f4d9bddef81de1808ae5869f8c291b869`
 > 原则：只有 `app/migrate` 执行 schema 变更；任何业务进程严禁运行 AutoMigrate。
 
-## 1. MySQL 迁移真相源（全仓仅 4 处入口）
+## 1. MySQL 迁移真相源（本表核对 4 处入口）
 
 | 入口 | 源码位置 | 表数 | 失败策略 |
 |---|---|---|---|
-| 主库 `autoMigrateModels()` | `backend/biz/repository/database.go:24-235` | **172** 模型 | 硬失败 |
-| 侵权兜底 `ensureInfringementBackendTables()` | `backend/biz/repository/database.go:361-392` | `detect_task` (仅 `!HasTable` 时 `AutoMigrate` 兜底建全表，`:369`) + `review_case`/`detect_task_asset`/`infringement_result_log` (仅不存在时 `CreateTable`) | 非 SQLite 兜底 |
+| 主库 `autoMigrateModels()` | `backend/biz/repository/database.go:24-236` | **172** 模型 | 硬失败 |
+| 侵权兜底 `ensureInfringementBackendTables()` | `backend/biz/repository/database.go:362-393` | `detect_task` (仅 `!HasTable` 时 `AutoMigrate` 兜底建全表，`backend/biz/repository/database.go:370`) + `review_case`/`detect_task_asset`/`infringement_result_log` (仅不存在时 `CreateTable`) | 非 SQLite 兜底 |
 | `webapiOwnedTables()` | `backend/app/webapi/model/migrate.go:34-98` | **27** 表 | **软失败**（逐表容错 + 回填 `BackfillCreatorStats`/`BackfillDefaultShareReason`） |
 | `MigrateChatHostOwnedTables()` | `backend/app/chathost/model/model.go:16-29` | **1** 表（`chat_host_run_usages`） | 硬失败（`chathost` 启动只读跑 `CheckContextSchema`） |
 
-### `app/migrate` 执行顺序与 `-only` 白名单（`backend/app/migrate/main.go:43-262`）
+### `app/migrate` 执行顺序与 `-only` 白名单（`backend/app/migrate/main.go:43-293`）
 - 强制建表字符集：`DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`。
-- `-only` 仅支持 7 表白名单：`ingame_leaderboards`, `project_resource_libraries`, `project_resource_library_commands`, `publish_review_jobs`, `external_game_audit_attempts`, `game_share_infos`, `inspiration_rounds`。
-- 默认全量顺序（`backend/app/migrate/main.go:161-180` 依次调 `repository.AutoMigrate` → `webapi` → `chathost`）：其中主库 `backend/biz/repository/database.go:238-340` 执行 `renameLegacyColumns` → `migrateConversationEngineToTinyint` → `migrateSkillEnginesToNumeric` → `prepareAIGCQueueTimeColumns` → `prepareUserExpertNames` → 172 张 `AutoMigrate` → `reshapeLeaderboardIndexes`（`ADD _tmp → DROP → RENAME` 防唯一约束空窗）→ `ensureInfringementBackendTables` → `migrateAIGCQueueTimeColumns` → **10 个数据回填/清理函数**（位于 `database.go:283-321`，非 `app/migrate/main.go`）→ `dropLegacyColumns` → `dropLegacyIndexes` → `dropLegacyTables`（仅非 SQLite，删 `competition_submission_like` 与 **13** 张 `evolver_*` 表，精确名单见 [details/backend-services.md](details/backend-services.md) `[Script]`）；之后 `app/migrate/main.go` 再调 `webapi` 27 表 → `chathost` 1 表。
+- `-only` 支持 8 表白名单（`backend/app/migrate/main.go:232-255`）含 `game_play_events`、`ingame_leaderboards`, `project_resource_libraries`, `project_resource_library_commands`, `publish_review_jobs`, `external_game_audit_attempts`, `game_share_infos`, `inspiration_rounds`。
+- 默认全量顺序（`backend/app/migrate/main.go:166-189` 依次调 `repository.AutoMigrate` → `webapi` → `chathost`）：其中主库 `backend/biz/repository/database.go:239-341` 执行 `renameLegacyColumns` → `migrateConversationEngineToTinyint` → `migrateSkillEnginesToNumeric` → `prepareAIGCQueueTimeColumns` → `prepareUserExpertNames` → 172 张 `AutoMigrate` → `reshapeLeaderboardIndexes`（`ADD _tmp → DROP → RENAME` 防唯一约束空窗）→ `ensureInfringementBackendTables` → `migrateAIGCQueueTimeColumns` → **10 个数据回填/清理函数**（位于 `backend/biz/repository/database.go:284-322`，非 `backend/app/migrate/main.go`）→ `dropLegacyColumns` → `dropLegacyIndexes` → `dropLegacyTables`（仅非 SQLite，删 `competition_submission_like` 与 **13** 张 `evolver_*` 表，精确名单见 [details/backend-services.md](details/backend-services.md) `[Script]`）；之后 `backend/app/migrate/main.go` 再调 `webapi` 27 表 → `chathost` 1 表。
 
 ## 2. 核心表归属与唯一约束（写幂等依据）
 
@@ -38,7 +38,7 @@
 
 | 前缀 | 写入方 / 用途 | TTL / 并发语义 |
 |---|---|---|
-| `run:events:{runID}` / `run:cancel:{runID}` / `run:finalized:{runID}`（+ `:done:` PubSub）及 `run:meta:{runID}` | 前三者归属 `chathost` `StreamStore`（`stream_store.go`）+ `forge-agent` 写事件流；`run:meta:{runID}` 归属 `bff/stream_consumer.go:36`（非 `stream_store.go`）；`run:finalized:done:{runID}` PubSub 同时唤醒 `chathost` 自身 `WaitRunFinalized` 等待者与跨仓 `forge-agent` `run_finalized.go` | 24h；`MaxLen` ≈200k |
+| `run:events:{runID}` / `run:cancel:{runID}` / `run:finalized:{runID}`（+ `:done:` PubSub）及 `run:meta:{runID}` | 前三者归属 `chathost` `StreamStore`（`backend/app/chathost/internal/core/stream_store.go`）+ `forge-agent` 写事件流；`run:meta:{runID}` 归属 `backend/app/chathost/internal/bff/stream_consumer.go:36`（非 `backend/app/chathost/internal/core/stream_store.go`）；`run:finalized:done:{runID}` PubSub 同时唤醒 `chathost` 自身 `WaitRunFinalized` 等待者与跨仓 `forge-agent` 对侧文件 CodingAgent/servers/forge-agent/orchestration/webv2/run_finalized.go | 24h；`MaxLen` ≈200k |
 | `run:steer:receipts:{runID}` | `StreamStore` Lua 单调合并（`unknown(1)<accepted(2)<consumed/not_consumed(3)`） | 随 run 过期 |
 | `run:active:index` / `run:active:{%s}` / `run:finalize:lock:{runID}` / `run:sys_cancel:{runID}` | 活跃 run 集合 / Forge 活性租约（**字面量 `{runID}` Hash Tag**）/ 收尾锁 / 系统取消去重 | 收尾锁 **30s**（`ReadAllEvents` 后单次调 `RenewFinalizeClaim` 续锁，后续同步 `GoalAction` 期间无后台周期自动续租）；系统取消 15s NX |
 | `chathost:webgoal:ready:{env}` / `chathost:shared-dispatch:{convID}` | Goal 就绪 ZSet + Hash / 派发互斥 | 7d / 短期 |
@@ -47,18 +47,18 @@
 | `preview:route:{convID}` | `chathost` / `gateway` `previewproxy` 预览路由 | 活跃 dev_server 30m（60s 节流续期） |
 | `ws:room:{convID}:meta\|:log` / `ws:user:session:{uid}[:{plat_id}]` | `RoomJournal`（{convID} 同槽，留 200 条/内联补发 50 条）/ WS Hub 在线态 | 1h / 5min |
 | `health:gate:{game\|minor\|native}:{login\|timing}:{uid}` | 防沉迷 G/M/原生壳闸门 | 由中控判决置/清 |
-| `play:user_session:{uid}` / `play:users:active` / `play:user_lock:{uid}` | G 用户级防沉迷会话与分布式锁（归属 `play_user_session.go`，非 legacy `play_session.go`；Lua token 释放） | 会话 2h；锁 `max(15s, 3*timeout_ms+2s)` |
-| `minor:user_session:{uid}` / `minor:users:active` / `minor:user_lock:{uid}` | M 用户级防沉迷会话与锁（归属 `minor_user_session.go`，非 `play_session.go`） | 锁同 G（按 `HealthProfileMinor`） |
-| `play_session_sweep:lock` | `play_session.go` `StartPlaySessionSweepCron` (30s 周期；注：legacy `play:session:*` 会话键未单独展开) | 25s（无续租） |
+| `play:user_session:{uid}` / `play:users:active` / `play:user_lock:{uid}` | G 用户级防沉迷会话与分布式锁（归属 `backend/biz/service/play_user_session.go`，非 legacy `backend/biz/service/play_session.go`；Lua token 释放） | 会话 2h；锁 `max(15s, 3*timeout_ms+2s)` |
+| `minor:user_session:{uid}` / `minor:users:active` / `minor:user_lock:{uid}` | M 用户级防沉迷会话与锁（归属 `backend/biz/service/minor_user_session.go`，非 `backend/biz/service/play_session.go`） | 锁同 G（按 `HealthProfileMinor`） |
+| `play_session_sweep:lock` | `backend/biz/service/play_session.go` `StartPlaySessionSweepCron` (30s 周期；注：legacy `play:session:*` 会话键未单独展开) | 25s（无续租） |
 | `lock:aigc:admit:[{env}:]{queue}` | `aigcsubmit` 跨副本队列 pending 准入锁（**异常 fail-open**） | 10s，等待 3s |
 | `idip:func_ban:{uid}:{type}` | `gateway` `FuncBan`（**异常 fail-open**） | 由 IDIP 管理 |
 | `auth:oauth:{hash}:request\|:code:{code_hash}` | 公共客户端 OAuth 授权（同槽 Lua 一次兑换） | 10min / 2min |
 | `ingame:lock:*` / `ds:admission:*` / `social:pair:*` / `discover:*` | 联机互斥 / DS 授权 25h / 邀请锁 / 发现页缓存 60s±10s | 见 `backend/component/AGENTS.md:55-92` |
 
-> **Redis Cluster Hash Tag 精确口径**：仅 `ws:room:{convID}:meta|:log`、`auth:oauth:{hash}:request|:code:*`、`chat:mq:{model_id}:active|:wait|:wait_exp` 与 `run:active:{%s}`（`stream_store.go:386`）在真实键名中使用字面量 `{...}` Hash Tag 强制同槽；上表其余键中的 `{runID}` / `{uid}` 仅为文档变量占位符，实际键名不含花括号。
+> **Redis Cluster Hash Tag 精确口径**：仅 `ws:room:{convID}:meta|:log`、`auth:oauth:{hash}:request|:code:*`、`chat:mq:{model_id}:active|:wait|:wait_exp` 与 `run:active:{%s}`（`backend/app/chathost/internal/core/stream_store.go:386`）在真实键名中使用字面量 `{...}` Hash Tag 强制同槽；上表其余键中的 `{runID}` / `{uid}` 仅为文档变量占位符，实际键名不含花括号。
 
 ## 4. COS 路径与价格真值规则
 
 - **COS 路径**（`backend/component/cos/url.go`）：正式资产走 `BuildPath` → `{env}/{prefix}/...`；临时目录仅 `BuildTmpPath` → `tmp/{env}/{sub}/...`（7 天生命周期，仅限 audit-shot 等）；**禁造 `{env}/temp/`**；附件/快照/AIGC 产物/**封面/参考图**禁入 `tmp`（封面用 `BuildUserConvVersionPath`）`[Read]`。
 - **AIGC 价格唯一真值**：七彩石 `gamemeta/AigcPricing.csv` → `config.LookupAIGCPrice(spec AIGCPriceSpec)`（单结构体参数，含 `Key/Tier/Model/Quantity`，`backend/config/rainbow.go:416-426`）；区分 `Points=0`（免费：`0, true`）与未配置（`0, false`），禁将缺失当免费。
-- **配置分层**：通用业务走 `common/app.yaml` + `common/aigc.yaml`（可叠加 `RAINBOW_PERSONAL`）；`webapi` 与 `idip` 另读 `webapi/app.yaml`（**注意**：`webapi/trpc_go.yaml:91` 实际读 `${RAINBOW_GROUP}` 而非 `control.sh` 宣称的 `${WEBAPI_RAINBOW_GROUP}`）。
+- **配置分层**：通用业务走 「common/app.yaml」 + 「common/aigc.yaml」（可叠加 `RAINBOW_PERSONAL`）；`webapi` 与 `idip` 另读 「webapi/app.yaml」（**注意**：`backend/app/webapi/trpc_go.yaml:91` 实际读 `${RAINBOW_GROUP}` 而非 `backend/control.sh` 宣称的 `${WEBAPI_RAINBOW_GROUP}`）。

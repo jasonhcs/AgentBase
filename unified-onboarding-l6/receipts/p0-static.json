@@ -1,0 +1,249 @@
+{
+  "scope": "static_tool_preflight",
+  "baseline": "fb5c0ab4bea5aef34bd4d5bf3439dee0e42a1312",
+  "packs": {
+    "Web": {
+      "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+      "manifest_sha256": "75573217caba0f073fd2e2b09ccd43030461dd08602b6c2708618f12a0cf92fd",
+      "coverage_status": "BLOCKED",
+      "unresolved": 56,
+      "baseline_routes": {
+        "unique": 632,
+        "sorted_ids_sha256": "9108353efee8adbeede7b13c25429063eed510e3cbc0a02e273fabdc64620d62",
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "CodingAgent": {
+      "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+      "manifest_sha256": "58dd7dfc4f079d7c708d6ab7e54774d5f68b952fdea7326b537cd6ed581e103b",
+      "coverage_status": "BLOCKED",
+      "unresolved": 28
+    },
+    "cockpit": {
+      "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
+      "manifest_sha256": "2471097c2bcdc1d0f242be4fba35df8646398dd5eb68cca739e98031bd1aa6ec",
+      "coverage_status": "STATIC_ONLY",
+      "unresolved": 0
+    }
+  },
+  "docs": {
+    "packs/Web/AGENTS.md": {
+      "doc_sha256": "efdee2fd7fab9c572cc94eebfa315b649865e8239ad289844e6581a54ff72d10",
+      "paths": 5,
+      "references": 6,
+      "numbered": 1,
+      "anchors_sha256": "0f03092669e1c3a1218078c7e210c26dc158d883b098e1719fac06ed337e1d4e"
+    },
+    "packs/Web/architecture.md": {
+      "doc_sha256": "9e4c6d28a2c43f7a5d8bffb67b07b5e9900e92152e782fa3b519589bda8c4874",
+      "paths": 22,
+      "references": 24,
+      "numbered": 5,
+      "anchors_sha256": "74b338cffff583bafd4558377c95610182ef11fa83a752b38a81696f5f650e69"
+    },
+    "packs/Web/change-recipes.md": {
+      "doc_sha256": "00b118065d7e029deab86d30c9c5939900aee003137df93f6b5df56d2c00cc09",
+      "paths": 32,
+      "references": 35,
+      "numbered": 2,
+      "anchors_sha256": "a070bc942a2100473a8f610b28337a8dd28343428773366f045324c187cfbbd7"
+    },
+    "packs/Web/core-flows.md": {
+      "doc_sha256": "d2bb4d8f1133fe809c70be43482cf0f7ab01f9b860c45b859a9417a5f0df7180",
+      "paths": 65,
+      "references": 80,
+      "numbered": 75,
+      "anchors_sha256": "b5a85c561a4f3a9616593c15a294c58fefec92bd38859387a7a02cc156bd8837"
+    },
+    "packs/Web/data-model.md": {
+      "doc_sha256": "bed94f0c7e0e7fd2dceebede21529a0da0d50b637f63085855ffe81c7587bd66",
+      "paths": 14,
+      "references": 26,
+      "numbered": 15,
+      "anchors_sha256": "940b550e9d418429492911b3b387f65bb51ccbf90fe86fd18f98f5afecc2df7b"
+    },
+    "packs/Web/decisions-index.md": {
+      "doc_sha256": "6218cad6d4b7c821b5e0a54bd6dfdffb457a5db847c197120cd9ce6ee00453f3",
+      "paths": 6,
+      "references": 6,
+      "numbered": 1,
+      "anchors_sha256": "b7372baf2c9feb4d77337aa19e6970fa687b5f990b28b23337fc05799b1e9eb8"
+    },
+    "packs/Web/details/auto-explicit-truths.md": {
+      "doc_sha256": "de3562a5de02e2485076ad32edbca4a3d623a0908675e865ac524b7d72f52d2b",
+      "paths": 92,
+      "references": 116,
+      "numbered": 9,
+      "anchors_sha256": "0f93234c976c506718fa7bb271e4629f34e1b0813dbb3df14b68c2d2bdf3fe25"
+    },
+    "packs/Web/details/backend-services.md": {
+      "doc_sha256": "790e21bcc5e4976c5886e0a7f53d95c7087082be539480425c9e9d4448664939",
+      "paths": 12,
+      "references": 14,
+      "numbered": 6,
+      "anchors_sha256": "ca87d8511234bbcf5168043fa90fe4d625be9cf7e53c6583dccdfe79f96d7718"
+    },
+    "packs/Web/details/frontend-ops-runtime.md": {
+      "doc_sha256": "91d49e6739e0799624968f22bb1dca551725583a91c23cb28f5879a80ec76256",
+      "paths": 18,
+      "references": 29,
+      "numbered": 19,
+      "anchors_sha256": "db9898cd6fc8900e4712e9c22c675aa9052632b6031d681b2c08befacc1b8bc5"
+    },
+    "packs/Web/details/gateway-chathost-contracts.md": {
+      "doc_sha256": "b0084ea1d5e939c25633769eaa60e99c22778d996dabe20c0dab50db539bb8df",
+      "paths": 13,
+      "references": 17,
+      "numbered": 15,
+      "anchors_sha256": "9c81196c0550d0eefd38e6d985d34d7cc18936e55dd4c16d9bcf2a409a5dcf3a"
+    },
+    "packs/Web/hotspots-and-risks.md": {
+      "doc_sha256": "f6f3fb7bbbf6651daaab1febf6184440cff2b172cfab1b9108ceb61447b26c2b",
+      "paths": 64,
+      "references": 108,
+      "numbered": 82,
+      "anchors_sha256": "c9510e4a73f13fe561ff524876be469b92fd2360769423ec231d60800c15192c"
+    },
+    "packs/Web/invariants.md": {
+      "doc_sha256": "0c5e1b46c2bea4b468b77951db6bb4aadc24ea5016a4ba9fd72036518c6b2af4",
+      "paths": 47,
+      "references": 61,
+      "numbered": 48,
+      "anchors_sha256": "26559887b51cde3bfbcd376f4a5636e3cc20cc0a9a4d1cb73879bdc4087ccf83"
+    },
+    "packs/Web/testing-and-debug.md": {
+      "doc_sha256": "42784cbf0114f5333bda4c0b55fe15a233f8c45ed469bee5b588f1ecd6581af4",
+      "paths": 22,
+      "references": 27,
+      "numbered": 6,
+      "anchors_sha256": "7fc859c946c71f47f938b65b1b0a3a67bba26c4471a6a3b90e070c806263bceb"
+    },
+    "packs/CodingAgent/AGENTS.md": {
+      "doc_sha256": "05e8e664ba85903cd054890624648e881e9242d46fc287fcbe942a768fec36b3",
+      "paths": 11,
+      "references": 12,
+      "numbered": 2,
+      "anchors_sha256": "55e614fce6ca128e7a5f40ad83cf23bbce70d6496ea7f6bd6062625e3dfaafe1"
+    },
+    "packs/CodingAgent/architecture.md": {
+      "doc_sha256": "8180cfa654055c0eb30f95336fe18467f6a025672b315c5befd7db71abcd50de",
+      "paths": 17,
+      "references": 23,
+      "numbered": 10,
+      "anchors_sha256": "330a178d9a80bfa52666bbc31390b335d4456dcb10a8650c9251d82c484f2f13"
+    },
+    "packs/CodingAgent/change-recipes.md": {
+      "doc_sha256": "0d9aa86392299a1fea9ee75eb474c58d5871e096615b1b7477505d4b883e4a5f",
+      "paths": 23,
+      "references": 28,
+      "numbered": 7,
+      "anchors_sha256": "e5aced5bc3eaedb21246adc9145930b6800c00655e9b8d65a8304a5fc7729632"
+    },
+    "packs/CodingAgent/core-flows.md": {
+      "doc_sha256": "d2ec994915d2357c73e2728a9ea668d19b8f09d9a2af6b123e420abff70da3e6",
+      "paths": 25,
+      "references": 34,
+      "numbered": 29,
+      "anchors_sha256": "04970d4a9ba358a819039176e024a196b0550617aa1604279311707a089e98dd"
+    },
+    "packs/CodingAgent/data-model.md": {
+      "doc_sha256": "30dd2d6fed1f2a07e11ffbe72b596d7efc7f37f6dba56074e91557804fb3ea67",
+      "paths": 22,
+      "references": 31,
+      "numbered": 19,
+      "anchors_sha256": "218f0548197f9d538e6ed483ace96db0da59d211b4fae0eb337317ec3d486fa1"
+    },
+    "packs/CodingAgent/decisions-index.md": {
+      "doc_sha256": "341258ddbeb2dd130bf8a8c80eae74feedfe24c9d7a034bfb6feb8be36c91b0f",
+      "paths": 8,
+      "references": 8,
+      "numbered": 1,
+      "anchors_sha256": "45b160e314e527b18e5b1a3d0bcd4da4831707c7d984331789a8c202b2916877"
+    },
+    "packs/CodingAgent/details/auto-explicit-truths.md": {
+      "doc_sha256": "5c208b3249f42ff7b1e35bb80a0524a664ff8bdec18de741c1602b9d0086ac45",
+      "paths": 37,
+      "references": 43,
+      "numbered": 1,
+      "anchors_sha256": "761017a42296a3c995ae673a8d5f3cd28741fc7b73b074e9f154e8cecd7fe0ce"
+    },
+    "packs/CodingAgent/details/forge-api-orchestration.md": {
+      "doc_sha256": "819e8d578ba8709e120080464a4873e13caa435d64aa8ac80c7118099574bbd1",
+      "paths": 14,
+      "references": 16,
+      "numbered": 8,
+      "anchors_sha256": "117f244f027c028214b8920c0f43ecb2003f2dca667c5381584808173d8b6230"
+    },
+    "packs/CodingAgent/details/forge-bootstrap-config-ddl.md": {
+      "doc_sha256": "aeaecb6d957d5e8eddbc6933945a9efa59c04dc48f9df42cff737dc6a3b6edd5",
+      "paths": 18,
+      "references": 42,
+      "numbered": 36,
+      "anchors_sha256": "190400b44cde6fe70ef00a221f35e1ae84d1fb2a2c5d37e521c83eec9d8ffc8f"
+    },
+    "packs/CodingAgent/details/forge-runtime-sandbox-infra.md": {
+      "doc_sha256": "63398db33b4a567fca481733f3449209becda2ab5d5061a4ed92d2e2e4242fe6",
+      "paths": 21,
+      "references": 40,
+      "numbered": 38,
+      "anchors_sha256": "50a704b220c15976262eb9bfcec311640ed6f442e1a433925c68dc23987f2fd1"
+    },
+    "packs/CodingAgent/details/sibling-services-ci.md": {
+      "doc_sha256": "879d19e115b0a94e773a473df614ba6880f9eb2a29215cdc98bd2e5c09dbc6ba",
+      "paths": 20,
+      "references": 20,
+      "numbered": 2,
+      "anchors_sha256": "647fbc9ec7032c55a96906e8fc84204fd6a94ffaab8f3375d9c1da0962d240e7"
+    },
+    "packs/CodingAgent/hotspots-and-risks.md": {
+      "doc_sha256": "82bf5f41ad5ec2bd9f8d4f6b599c68693f601a7f3775c8f9c066bbd58cdc8985",
+      "paths": 56,
+      "references": 87,
+      "numbered": 67,
+      "anchors_sha256": "d49d94ed4498e53304ca648f40a11df65fcdfb7ff5b8e1e5d485472347092b45"
+    },
+    "packs/CodingAgent/invariants.md": {
+      "doc_sha256": "0d3b982aa3b4f1ca58afe9d39ca2e117362b36d139bbbd55ac696d10de17de98",
+      "paths": 27,
+      "references": 42,
+      "numbered": 31,
+      "anchors_sha256": "ec3a698b36ac37ebd667ade6d64b2e055afacaf6de3f1260aa13da7c397b216f"
+    },
+    "packs/CodingAgent/testing-and-debug.md": {
+      "doc_sha256": "9c6b48a4a9a20b55616a54744ad2ab24fd8b6dc24eacf468d747b810647af7d0",
+      "paths": 22,
+      "references": 34,
+      "numbered": 17,
+      "anchors_sha256": "135e33fff1e13733efce7ddc8c2b1c5065eb5461c6434efa54622f4878879d7b"
+    },
+    "packs/cockpit/AGENTS.md": {
+      "doc_sha256": "40e6bb198a189c9b15ea311e418b5ac38e685de11b74fde84ea331480056aa4c",
+      "paths": 1,
+      "references": 1,
+      "numbered": 1,
+      "anchors_sha256": "5f4bb77e4264799845a17419a867bac2e1fc7947c91c2baa61927ac9b6866ae5"
+    },
+    "packs/cockpit/architecture.md": {
+      "doc_sha256": "96f2000e425a8c781ae2101eff6d214ab71deb849cc90152ed95aadab52635e8",
+      "paths": 6,
+      "references": 7,
+      "numbered": 7,
+      "anchors_sha256": "4b0add399d7d66d109cffbb38a1c80c6dc9c287fe4b725e181ea6194fb3a2c36"
+    },
+    "packs/cockpit/details/auto-explicit-truths.md": {
+      "doc_sha256": "659b66849f69eef8e2c29ab81b541eab0a890a3f5f8e5685a777bf8c21743a82",
+      "paths": 3,
+      "references": 3,
+      "numbered": 1,
+      "anchors_sha256": "8293b4338e6c2f650fac6b0193c2c93b179745a89a66eaa377a1028d2176d1d7"
+    },
+    "packs/cross-repo-contracts.md": {
+      "doc_sha256": "f0ae509c7ed8501d187d3d9c5dedcadf5a510d73bc28ce8c506973ac3ee9330b",
+      "paths": 27,
+      "references": 48,
+      "numbered": 30,
+      "anchors_sha256": "53d041ab13e614c61d0c8b7bbd6fde180ce927fecacc740d2fab9fe5e80f0a2d"
+    }
+  }
+}

@@ -1,29 +1,30 @@
 {
   "extractor_version": "v4.0-unified",
-  "generated_at": "2026-12-27T13:16:02.190191+00:00",
+  "generated_at": "2026-12-27T15:25:43.955595+00:00",
   "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
-  "clean_tracked_files": 6282,
+  "clean_tracked_files": 6135,
   "quarantine_filtered_counts": {
-    "secrets": 3,
-    "noise_dirs": 61,
-    "quarantined_docs": 35,
-    "excluded_globs": 3
+    "secrets": 0,
+    "noise_dirs": 1,
+    "quarantined_docs": 34,
+    "excluded_globs": 0
   },
   "top_dir_file_counts": {
-    "backend": 2918,
-    "frontend": 2636,
-    "docs": 376,
+    "backend": 2917,
+    "frontend": 2503,
+    "docs": 377,
     "tools": 144,
-    "script": 78,
-    "android": 56,
-    "ios": 27,
+    "script": 79,
+    "android": 41,
+    "ios": 26,
     ".ci": 18,
     ".cursor": 18,
-    ".": 11
+    ".": 11,
+    ".codebuddy": 1
   },
   "test_file_counts": {
-    "total": 1753,
-    "go": 1185,
+    "total": 1755,
+    "go": 1187,
     "ts_js": 554,
     "python": 14
   },
@@ -39,5 +40,11 @@
     "frontend/package.json": {"name": "frontend", "scripts": ["build", "build:dev", "build:pre", "build:prod", "dev", "local", "preview", "preview:assistant-workflow", "serve", "start", "test", "test:watch", "theme:preview", "typecheck"]},
     "tools/js3dfx-cli/package.json": {"name": null, "scripts": []}
   },
-  "python_manifests": []
+  "python_manifests": [],
+  "ledger": {
+    "path": "inventory/manifest.json",
+    "sha256": "75573217caba0f073fd2e2b09ccd43030461dd08602b6c2708618f12a0cf92fd",
+    "version": "v4.1",
+    "counts": {"admitted_files": 6135, "go_definitions": 10708, "go_error_boundaries": 353, "go_functions": 14016, "go_implementations": 6, "go_interface_candidates": 1306, "go_interfaces": 448, "go_modules": 1, "go_routes": 632, "go_test_modules": 1, "go_tests": 6272, "go_unresolved": 56, "js_test_scripts": 12, "python_config": 166, "python_definitions": 436, "python_dependencies": 488, "python_effects": 82, "python_enqueue": 0, "python_extension_classes": 14, "python_guards": 0, "python_models": 0, "python_plugins": 0, "python_routes": 0, "python_signals": 1, "python_tasks": 0, "python_test_files": 14, "python_tests": 249, "python_unresolved": 0, "python_writes": 87, "redis_keys": 517, "repository": 1, "tables": 169, "test_links": 14428, "ts_js_cycles": 1, "ts_js_cycles_sample": 1, "ts_js_dependencies": 1766, "ts_js_guards": 127, "ts_js_routes": 45, "ts_js_top15_fan_in_hubs": 15, "ts_js_top15_fan_out_hubs": 15}
+  }
 }

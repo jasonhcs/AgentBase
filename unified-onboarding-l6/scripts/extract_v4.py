@@ -1,22 +1,9 @@
 #!/usr/bin/env python3
-"""Stage 2 (Extraction): Unified Multi-Language Semantic & Denominator Extractor V4.
-
-Upgrades over V3.1 (`v3_universal_extract.py`):
-  1. Compiler-grade Go AST extraction via `go_ast_semantic.go` (exact multi-line func/method arity,
-     implicit Go interface implementations, HTTP/RPC route literals, 1-hop error-remap helpers,
-     and bare swallowed error detection).
-  2. Full TypeScript / JavaScript / Vue & Python module import dependency graph + Tarjan SCC
-     circular-dependency detection + Express/Fastify/Koa/Vue-Router/FastAPI/Django route & guard
-     extraction (so non-Go repositories produce rich `dep-graph.json` and `surface-denominator.json`).
-  3. Auditable `surface-denominator.json` enumerating all discovered entrypoints, auth/rate-limit
-     guards, persistence/stream sinks, interface extension seams, and error-remap helpers — directly
-     solving L6's missing-denominator and blind-contract seam selection bottlenecks.
-  4. Honors `.agentbase-snapshot.json` `source_commit_sha` and workspace quarantine rules.
-"""
+"""Build bounded navigation summaries and a lossless ledger of static candidates."""
 from __future__ import annotations
 
 import argparse
-import ast as py_ast
+from pathlib import Path
 import collections
 import datetime
 import glob
@@ -32,6 +19,8 @@ from typing import Any
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
+from pack_ledger import VERSION, save_index, write_ledger, test_links, sha
+from python_surface import analyze_python, is_test
 from snapshot_quarantine import DEFAULT_NOISE_DIRS, _parse_workspace_yaml, is_secret_name, matches_any_glob  # noqa: E402
 
 
@@ -40,7 +29,7 @@ def now_iso() -> str:
 
 
 def git(repo: str, *args: str) -> str:
-    return subprocess.check_output(["git", "-C", repo, *args], text=True, errors="replace")
+    return subprocess.check_output(["git", "-C", repo, *args], text=True, errors="replace", stderr=subprocess.DEVNULL)
 
 
 def read_text(path: str) -> str:
@@ -95,6 +84,15 @@ def dump_compact_one_line_entries(data: dict[str, Any]) -> str:
 
 def save_json(out_dir: str, name: str, data: dict[str, Any], *, compact: bool = False) -> int:
     p = os.path.join(out_dir, name)
+    if compact and "ledger" in data and len(dump_compact_one_line_entries(data).encode()) > 40960:
+        data = dict(data, summary_only=True)
+        data.pop("test_links", None)
+        data.pop("python_imports", None)
+    if compact and "ledger" in data and len(dump_compact_one_line_entries(data).encode()) > 40960:
+        # Keep manifest references and totals. Never silently cut a candidate list.
+        data = {k: v for k, v in data.items() if k in ("commit_sha", "generated_at", "ledger",
+                "denominator_counts", "unresolved_count", "coverage_status", "runtime_comparison", "reverse_index")}
+        data["summary_only"] = True
     text = dump_compact_one_line_entries(data) if compact else (json.dumps(data, ensure_ascii=False, indent=2) + "\n")
     with open(p, "w", encoding="utf-8") as fh:
         fh.write(text)
@@ -111,7 +109,7 @@ def get_go_ast_binary() -> str | None:
     go_src = os.path.join(SCRIPT_DIR, "go_ast_semantic.go")
     if not os.path.isfile(go_src):
         return None
-    src_hash = hashlib.sha256(open(go_src, "rb").read()).hexdigest()[:12]
+    src_hash = hashlib.sha256(Path(go_src).read_bytes()).hexdigest()[:12]
     bin_path = os.path.join(tempfile.gettempdir(), f"agentbase_go_ast_semantic_{src_hash}")
     if not os.path.isfile(bin_path):
         res = subprocess.run(["go", "build", "-o", bin_path, go_src], capture_output=True, text=True)
@@ -120,15 +118,17 @@ def get_go_ast_binary() -> str | None:
     return bin_path
 
 
-def run_go_ast_semantic(repo: str) -> dict[str, Any]:
+def run_go_ast_semantic(repo: str, files=None) -> dict[str, Any]:
     bin_path = get_go_ast_binary()
     if not bin_path:
-        return {}
+        raise RuntimeError("Go AST analyzer unavailable")
     try:
-        out = subprocess.check_output([bin_path, "-repo", repo], text=True, timeout=60)
+        admitted = files if files is not None else list_clean_files(repo)[0]
+        out = subprocess.check_output([bin_path, "-repo", repo, "-files-stdin"], text=True,
+                                      input=json.dumps(admitted), timeout=120)
         return json.loads(out)
-    except Exception:
-        return {}
+    except Exception as exc:
+        raise RuntimeError("Go AST extraction failed") from exc
 
 
 def list_clean_files(repo: str, manifest_path: str | None = None, repo_label: str | None = None) -> tuple[list[str], dict[str, int]]:
@@ -136,7 +136,7 @@ def list_clean_files(repo: str, manifest_path: str | None = None, repo_label: st
     ws_excludes, ws_quarantined = _parse_workspace_yaml(manifest_path, label)
     quarantine_stats = {"secrets": 0, "noise_dirs": 0, "quarantined_docs": 0, "excluded_globs": 0}
     try:
-        raw_files = [l for l in git(repo, "ls-files").splitlines() if l]
+        raw_files = [l for l in git(repo, "ls-files", "-z").split("\0") if l]
     except Exception:
         raw_files = []
         for r, dirs, fns in os.walk(repo):
@@ -149,16 +149,22 @@ def list_clean_files(repo: str, manifest_path: str | None = None, repo_label: st
         if rel == ".agentbase-snapshot.json":
             continue
         parts = rel.split("/")
-        if any(p in DEFAULT_NOISE_DIRS for p in parts[:-1]):
+        if (any(p in DEFAULT_NOISE_DIRS or p in ("out", ".output", ".nuxt", ".cache", ".tox",
+                                                "site-packages", "htmlcov") for p in parts[:-1])
+                or re.search(r"(?:\.min\.(?:js|css)|\.map|\.bundle\.js|\.pyc)$", rel)
+                or rel.startswith(".env")
+                or os.path.islink(os.path.join(repo, rel))):
             quarantine_stats["noise_dirs"] += 1
             continue
-        if is_secret_name(rel):
+        source = rel.endswith((".go", ".py", ".ts", ".tsx", ".js", ".vue"))
+        if not source and (is_secret_name(rel) or re.search("secret|credential", rel, re.I)):
             quarantine_stats["secrets"] += 1
             continue
         if matches_any_glob(rel, ws_quarantined):
             quarantine_stats["quarantined_docs"] += 1
             continue
-        if matches_any_glob(rel, ws_excludes):
+        excludes = [g for g in ws_excludes if not source or not re.search(r"secret|credential", g, re.I)]
+        if matches_any_glob(rel, excludes):
             quarantine_stats["excluded_globs"] += 1
             continue
         if os.path.isfile(os.path.join(repo, rel)):
@@ -217,11 +223,6 @@ def analyze_ts_js_and_python(repo: str, files: list[str]) -> dict[str, Any]:
         if f.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs", ".vue"))
         and not re.search(r"(\.(?:test|spec)\.|/__tests__/)", f)
     ]
-    py_files = [
-        f for f in files
-        if f.endswith(".py") and not re.search(r"(^|/)test_[^/]+\.py$|_test\.py$", f)
-    ]
-
     ts_set = set(ts_files)
     ts_adj: dict[str, list[str]] = {}
     ts_fan_in: collections.Counter[str] = collections.Counter()
@@ -290,60 +291,23 @@ def analyze_ts_js_and_python(repo: str, files: list[str]) -> dict[str, Any]:
                 ts_routes.append({"file": rel, "line": ln, "method": "VIEW_ROUTE", "path": m.group(1)})
         for m in guard_re.finditer(txt):
             ln = txt[: m.start()].count("\n") + 1
-            if len(ts_guards) < 80:
-                ts_guards.append({"file": rel, "line": ln, "guard": m.group(1)})
+            ts_guards.append({"file": rel, "line": ln, "guard": m.group(1)})
 
     ts_cycles = tarjan_scc(ts_adj)
-
-    # Python stdlib `ast` analysis
-    py_routes: list[dict[str, Any]] = []
-    py_guards: list[dict[str, Any]] = []
-    py_classes: list[dict[str, Any]] = []
-    for rel in py_files[:400]:
-        txt = read_text(os.path.join(repo, rel))
-        try:
-            tree = py_ast.parse(txt, filename=rel)
-        except Exception:
-            continue
-        for node in py_ast.walk(tree):
-            if isinstance(node, py_ast.ClassDef):
-                bases = [py_ast.unparse(b) for b in node.bases if hasattr(py_ast, "unparse")]
-                methods = [n.name for n in node.body if isinstance(n, (py_ast.FunctionDef, py_ast.AsyncFunctionDef))]
-                if bases and len(py_classes) < 80:
-                    py_classes.append({
-                        "file": rel,
-                        "line": node.lineno,
-                        "class": node.name,
-                        "bases": bases[:4],
-                        "methods": methods[:10],
-                    })
-                for b_str in bases:
-                    if re.search(r"Throttle|Permission|Auth|Validator", b_str, re.I):
-                        py_guards.append({"file": rel, "line": node.lineno, "guard": f"{node.name}({b_str})"})
-            elif isinstance(node, (py_ast.FunctionDef, py_ast.AsyncFunctionDef)):
-                for dec in node.decorator_list:
-                    dec_s = py_ast.unparse(dec) if hasattr(py_ast, "unparse") else ""
-                    if re.search(r"\.(get|post|put|delete|patch|route)\(", dec_s, re.I):
-                        py_routes.append({"file": rel, "line": node.lineno, "decorator": dec_s[:100], "func": node.name})
-                    if re.search(r"permission|throttle|ratelimit|login_required|auth", dec_s, re.I):
-                        py_guards.append({"file": rel, "line": node.lineno, "guard": dec_s[:100]})
 
     return {
         "ts_js": {
             "prod_files": len(ts_files),
             "cycle_count_tarjan_scc": len(ts_cycles),
             "cycles_sample": ts_cycles[:10],
+            "cycles": ts_cycles,
             "top15_fan_in_hubs": [{"file": k, "importers": v} for k, v in ts_fan_in.most_common(15)],
             "top15_fan_out_hubs": [{"file": k, "imports": v} for k, v in ts_fan_out.most_common(15)],
-            "routes": ts_routes[:80],
-            "guards": ts_guards[:50],
+            "routes": ts_routes,
+            "guards": ts_guards,
+            "dependencies": [{"file": k, "targets": v} for k, v in ts_adj.items()],
         },
-        "python": {
-            "prod_files": len(py_files),
-            "routes": py_routes[:60],
-            "guards": py_guards[:50],
-            "extension_classes": py_classes[:50],
-        },
+        "python": analyze_python(repo, files),
     }
 
 
@@ -355,24 +319,26 @@ def extract_persistence_sinks(repo: str, files: list[str]) -> dict[str, Any]:
     redis_re = re.compile(r'"([a-z][a-z0-9_]{1,24}:[a-zA-Z0-9_:{}-]{2,48})"')
 
     for rel in files:
-        if not rel.endswith((".sql", ".go", ".ts", ".py", ".prisma")):
+        if (not rel.endswith((".sql", ".go", ".ts", ".py", ".prisma")) or is_test(rel)
+                or rel.endswith("_test.go") or re.search(r"\.(?:test|spec)\.ts$", rel)):
             continue
         txt = read_text(os.path.join(repo, rel))
         for m in table_re.finditer(txt):
-            sql_tables.add(m.group(1))
+            if m.group(1).upper() not in {"IF", "NOT", "EXISTS", "SELECT"}:
+                sql_tables.add(m.group(1))
         if rel.endswith(".go"):
             for m in gorm_table_re.finditer(txt):
                 sql_tables.add(m.group(1))
         for m in redis_re.finditer(txt):
             val = m.group(1)
-            if not val.startswith(("http:", "https:", "file:", "mailto:", "ip:", "polaris:")):
+            if not val.startswith(("node:", "http:", "https:", "file:", "mailto:", "ip:", "polaris:")):
                 redis_keys.add(val)
 
     return {
         "sql_or_orm_tables_count": len(sql_tables),
-        "sql_or_orm_tables": sorted(sql_tables)[:80],
+        "sql_or_orm_tables": sorted(sql_tables),
         "redis_or_prefixed_keys_count": len(redis_keys),
-        "redis_or_prefixed_keys": sorted(redis_keys)[:80],
+        "redis_or_prefixed_keys": sorted(redis_keys),
     }
 
 
@@ -390,9 +356,8 @@ def build_repo_map(repo: str, sha: str, files: list[str], q_stats: dict[str, int
     for rel in files:
         top_dirs[rel.split("/")[0] if "/" in rel else "."] += 1
         base = os.path.basename(rel)
-        depth = rel.count("/")
         full = os.path.join(repo, rel)
-        if base == "go.mod" and depth <= 5:
+        if base == "go.mod":
             txt = read_text(full)
             m_mod = re.search(r"^module\s+(\S+)", txt, re.M)
             m_go = re.search(r"^go\s+([0-9.]+)", txt, re.M)
@@ -406,16 +371,16 @@ def build_repo_map(repo: str, sha: str, files: list[str], q_stats: dict[str, int
                 "has_go_sum": has_sum,
                 "needs_go_sum": needs_sum,
             }
-        elif base == "package.json" and depth <= 5:
+        elif base == "package.json":
             try:
                 raw = json.loads(read_text(full))
                 node_pkgs[rel] = {
                     "name": raw.get("name"),
-                    "scripts": sorted(list((raw.get("scripts") or {}).keys()))[:15],
+                    "scripts": sorted(list((raw.get("scripts") or {}).keys())),
                 }
             except Exception:
                 pass
-        elif base in ("pyproject.toml", "requirements.txt", "setup.py") and depth <= 4:
+        elif base in ("pyproject.toml", "requirements.txt", "setup.py"):
             py_manifests.append(rel)
 
     rmap = {
@@ -426,10 +391,10 @@ def build_repo_map(repo: str, sha: str, files: list[str], q_stats: dict[str, int
         "quarantine_filtered_counts": q_stats,
         "top_dir_file_counts": dict(top_dirs.most_common(30)),
         "test_file_counts": {"total": go_tests + fe_tests + py_tests, "go": go_tests, "ts_js": fe_tests, "python": py_tests},
-        "go_manifests": dict(sorted(go_mods.items())[:40]),
+        "go_manifests": dict(sorted(go_mods.items())),
         "missing_go_sum_modules": sorted(set(missing_go_sum)),
-        "node_manifests": dict(sorted(node_pkgs.items())[:40]),
-        "python_manifests": py_manifests[:20],
+        "node_manifests": dict(sorted(node_pkgs.items())),
+        "python_manifests": py_manifests,
     }
     return rmap, go_mods
 
@@ -586,14 +551,16 @@ def build_dep_and_test_maps(
         "commit_sha": sha,
         "go_modules": dep_modules,
         "ts_js_graph": ts_summary,
+        "python_imports": poly_info["python"]["dependencies"],
+        "python_imports_index": "inventory/python_dependencies",
     }
 
     standalone_py_tests = [
-        p for p in files if re.search(r"(^|/)test_[^/]+\.py$|_test\.py$", p)
-    ][:25]
+        p for p in files if p.endswith(".py") and is_test(p)
+    ]
     standalone_js_verify = [
         p for p in files if re.search(r"(verify|contract|parity|bundle).*\.(?:mjs|cjs|js|ts)$", os.path.basename(p), re.I)
-    ][:25]
+    ]
     test_map = {
         "generated_at": now_iso(),
         "commit_sha": sha,
@@ -635,15 +602,18 @@ def build_surface_denominator(
             "go_interfaces": len(go_ifaces),
             "go_interface_implementations": len(go_impls),
             "go_routes": len(go_routes),
+            "go_interface_candidates": len(go_sem.get("interface_candidates", [])),
+            **{"python_" + k: len(v) for k, v in poly_info["python"].items() if isinstance(v, list)},
             "ts_js_routes": len(ts_routes),
-            "python_routes": len(py_routes),
             "ts_js_guards": len(poly_info["ts_js"].get("guards", [])),
-            "python_guards": len(poly_info["python"].get("guards", [])),
             "go_error_remap_helpers": len(err_remaps),
             "go_swallowed_error_candidates": len(swallowed),
             "sql_or_orm_tables": sinks["sql_or_orm_tables_count"],
             "redis_or_prefixed_keys": sinks["redis_or_prefixed_keys_count"],
         },
+        "summary_only": True,
+        "coverage_status": "BLOCKED" if go_sem.get("unresolved") or poly_info["python"]["unresolved"] else "STATIC_ONLY",
+        "unresolved_count": len(go_sem.get("unresolved", [])) + len(poly_info["python"]["unresolved"]),
         "entrypoints_sample": {
             "go_routes": go_routes[:30],
             "ts_js_routes": ts_routes[:30],
@@ -725,12 +695,13 @@ def build_explicit_truths_and_digest(
         "# 编译器级表面分母、显性规则与错误重映射自动摘要（V4 通用直抽）",
         "",
         f"> `last_verified_commit`: `{sha}` · `[Compiler-AST + Script]` 自动生成",
-        "> **阅读与回源铁律**：遇到下列 1 跳错误包装函数或接口接缝时，改码前必须通过 `resolve_context.py` 或 `read_file` 回读目标锚点真实代码，严禁凭函数名字面外推。",
+        "> **阅读与回源铁律**：遇到下列 1 跳错误包装函数或接口接缝时，改码前必须通过套件命令 resolve_context.py 或 `read_file` 回读目标锚点真实代码，严禁凭函数名字面外推。",
         "",
-        "## 1. 工程可审计业务表面分母（Surface Denominator）",
+        "## 1. 工程静态候选摘要",
+        f"- 未解析 {denom['unresolved_count']} 项。清单状态 {denom['coverage_status']}，不得据静态候选宣称业务覆盖。",
         f"- **洁净跟踪文件数**：`{repo_map['clean_tracked_files']}`（已自动隔离噪音/密钥/毒丸统计：`{repo_map['quarantine_filtered_counts']}`）",
         f"- **入口分母**：Go 路由 `{counts['go_routes']}` 条、TS/JS 路由 `{counts['ts_js_routes']}` 条、Python 路由 `{counts['python_routes']}` 条",
-        f"- **类型与扩展接缝**：Go AST 解析 `{counts['go_files_ast_parsed']}` 文件 / `{counts['go_functions_and_methods']}` 函数方法 / `{counts['go_interfaces']}` 接口 / `{counts['go_interface_implementations']}` 组隐式实现配对",
+        f"- **类型与扩展接缝**：Go AST 解析 `{counts['go_files_ast_parsed']}` 文件 / `{counts['go_functions_and_methods']}` 函数方法 / `{counts['go_interfaces']}` 接口 / `{counts['go_interface_implementations']}` 组同包基础签名匹配（类型检查待做）",
         f"- **状态存储与守卫**：SQL/ORM 表 `{counts['sql_or_orm_tables']}` 张、Redis/前缀键 `{counts['redis_or_prefixed_keys']}` 类、1 跳错误重映射函数 `{counts['go_error_remap_helpers']}` 个",
         "",
     ]
@@ -744,7 +715,7 @@ def build_explicit_truths_and_digest(
 
     impls = denom["extension_seams"]["go_interface_implementations"]
     if impls:
-        md.append("## 3. 编译器 AST 隐式接口实现接缝（Track A 盲契约重点覆盖）")
+        md.append("## 3. AST 同包基础签名候选（Track A 盲契约重点覆盖）")
         for im in impls[:18]:
             md.append(
                 f"- 接口 `{im['interface']}` (`{im['iface_file']}`) ← 实现者 `{im['implementer']}` (`{im['impl_file']}`)"
@@ -754,7 +725,7 @@ def build_explicit_truths_and_digest(
     if guard_tests:
         md.append("## 4. 架构与契约守卫单测清单（附 `_test.go` 扫描范围标注）")
         for g in guard_tests[:20]:
-            scope_tag = "跳过 `_test.go`" if g["skips_test_files"] else "含测试或全文件"
+            scope_tag = "跳过测试文件" if g["skips_test_files"] else "含测试或全文件"
             t_str = ", ".join(f"`{t}`" for t in g["tests"][:5])
             md.append(f"- `{g['path']}`（{scope_tag}）：{t_str}")
         md.append("")
@@ -778,7 +749,7 @@ def build_explicit_truths_and_digest(
 
 
 def build_reverse_index(pack_dir: str, sha: str) -> dict[str, Any]:
-    md_paths = sorted(glob.glob(os.path.join(pack_dir, "*.md"))) + sorted(glob.glob(os.path.join(pack_dir, "details", "*.md")))
+    md_paths = sorted(glob.glob(os.path.join(pack_dir, "**", "*.md"), recursive=True))
     docs = {os.path.relpath(p, pack_dir).replace(os.sep, "/"): read_text(p) for p in md_paths}
 
     doc_toc: dict[str, list[str]] = {}
@@ -786,44 +757,38 @@ def build_reverse_index(pack_dir: str, sha: str) -> dict[str, Any]:
     has_cross_or_exc: dict[str, bool] = {}
 
     for rel, txt in docs.items():
-        headings = [re.sub(r"\s+", " ", m.group(1).strip())[:70] for m in re.finditer(r"^#{2,3}\s+(.+)$", txt, re.M)][:10]
+        headings = [re.sub(r"\s+", " ", m.group(1).strip()) for m in re.finditer(r"^#{2,3}\s+(.+)$", txt, re.M)]
         doc_toc[rel] = headings
         has_cross_or_exc[rel] = bool(re.search(r"特例|豁免|绕过|跨仓|N-1|cross-repo|Fail-Open|Fail-Closed", txt, re.I))
-        if rel == "AGENTS.md":
-            continue
         for m in re.finditer(r"(/(?:api|internal|v1|v2|forge_agent|ops|health|ws)[A-Za-z0-9_./{}:-]*)", txt):
             rt = m.group(1).rstrip(".,;:)`")
             if len(rt) >= 4:
                 routes[rt].add(rel)
         for m in re.finditer(r"`([a-z][a-z0-9_]*:[A-Za-z0-9_:{}.<>|*[\]-]+)`", txt):
-            if not m.group(1).startswith(("http:", "https:", "file:")):
+            if not m.group(1).startswith(("http:", "https:", "file:", "node:")):
                 redis_keys[m.group(1)].add(rel)
         for m in re.finditer(r"\b([A-Z]{2,}_[A-Z0-9_]{2,})\b", txt):
             env_vars[m.group(1)].add(rel)
-        for m in re.finditer(r"`(Test[A-Za-z0-9_]{4,60}|[A-Za-z0-9_/-]+_test\.go)`", txt):
+        for m in re.finditer(r"`(Test[A-Za-z0-9_]+|test_[A-Za-z0-9_]+|[A-Za-z0-9_/-]+_test\.go)`", txt):
             guard_syms[m.group(1)].add(rel)
-        for m in re.finditer(r"`([A-Z][A-Za-z0-9_]{4,44}|[a-z]+(?:[A-Z][A-Za-z0-9]+)+)`", txt):
+        for m in re.finditer(r"`([A-Za-z_][A-Za-z0-9_.]*)`", txt):
             sym = m.group(1)
-            if not sym.startswith("Test") and sym not in ("Markdown", "README", "Makefile", "Dockerfile", "AGENTS", "PASS", "FAIL"):
+            if not sym.startswith("Test"):
                 symbols[sym].add(rel)
 
     idx: dict[str, Any] = {
-        "index_version": "v4.0-two-stage",
+        "index_version": VERSION,
         "generated_at": now_iso(),
         "commit_sha": sha,
-        "usage_protocol": "TWO-STAGE RETRIEVAL: Stage 1 read AGENTS.md + index.json + 1-2 hit docs (<=4 pack reads); Stage 2 ALWAYS jump 1-hop to cited source `path:line` anchors (via resolve_context.py or read_file) before editing code or answering conditional semantics.",
+        "usage_protocol": "TWO-STAGE RETRIEVAL: Stage 1 read AGENTS.md + index.json + relevant docs as needed; Stage 2 ALWAYS jump 1-hop to cited source `path:line` anchors (via resolve_context.py or read_file) before editing code or answering conditional semantics.",
         "doc_toc": doc_toc,
         "doc_has_exception_or_cross_repo": has_cross_or_exc,
-        "guard_tests": {k: sorted(v) for k, v in sorted(guard_syms.items())[:60]},
-        "routes": {k: sorted(v) for k, v in sorted(routes.items())[:75]},
-        "redis_keys": {k: sorted(v) for k, v in sorted(redis_keys.items())[:60]},
-        "env_vars": {k: sorted(v) for k, v in sorted(env_vars.items())[:70]},
-        "symbols": {k: sorted(v) for k, v in sorted(symbols.items())[:120]},
+        "guard_tests": {k: sorted(v) for k, v in sorted(guard_syms.items())},
+        "routes": {k: sorted(v) for k, v in sorted(routes.items())},
+        "redis_keys": {k: sorted(v) for k, v in sorted(redis_keys.items())},
+        "env_vars": {k: sorted(v) for k, v in sorted(env_vars.items())},
+        "symbols": {k: sorted(v) for k, v in sorted(symbols.items())},
     }
-    while len(dump_compact_one_line_entries(idx).encode("utf-8")) > 24576 and len(idx["symbols"]) > 35:
-        cur = len(idx["symbols"])
-        items = sorted(idx["symbols"].items(), key=lambda kv: (-len(kv[1]), kv[0]))[: max(35, cur - 25)]
-        idx["symbols"] = dict(sorted(items))
     return idx
 
 
@@ -836,6 +801,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--index-only", action="store_true", help="Only rebuild generated/index.json")
     ap.add_argument("--window", type=int, default=500, help="Git commit window for hotspot churn")
     ap.add_argument("--write-digest-md", action="store_true", help="Write Tier 2.5 details/auto-explicit-truths.md")
+    ap.add_argument("--runtime-routes", type=Path, help="Independent {commit_sha, routes:[{path,handler}]} JSON")
+    ap.add_argument("--require-resolved", action="store_true", help="Exit 1 on unresolved candidates")
     args = ap.parse_args(argv)
 
     repo_abs = os.path.abspath(args.repo)
@@ -844,26 +811,61 @@ def main(argv: list[str] | None = None) -> int:
     os.makedirs(out_dir, exist_ok=True)
     _, logical_sha = resolve_repo_sha(repo_abs)
 
+    if args.index_only and args.require_resolved:
+        ap.error("--require-resolved needs a full extraction")
     if args.index_only:
-        save_json(out_dir, "index.json", build_reverse_index(pack_abs, logical_sha), compact=True)
+        save_index(pack_abs, build_reverse_index(pack_abs, logical_sha), dump_compact_one_line_entries)
         return 0
 
     print(f"[V4 Unified Extractor] Analyzing {repo_abs} @ {logical_sha[:12]} -> {out_dir}")
     files, q_stats = list_clean_files(repo_abs, args.manifest, args.label)
     rmap, go_mods = build_repo_map(repo_abs, logical_sha, files, q_stats)
-    save_json(out_dir, "repo-map.json", rmap, compact=True)
-    save_json(out_dir, "hotspots.json", build_hotspots(repo_abs, logical_sha, args.window), compact=True)
+    hotspots = build_hotspots(repo_abs, logical_sha, args.window)
 
-    go_sem = run_go_ast_semantic(repo_abs) if go_mods or any(f.endswith(".go") for f in files) else {}
+    go_sem = run_go_ast_semantic(repo_abs, files) if go_mods or any(f.endswith(".go") for f in files) else {}
     poly_info = analyze_ts_js_and_python(repo_abs, files)
     sinks = extract_persistence_sinks(repo_abs, files)
 
     dgrp, tmap = build_dep_and_test_maps(repo_abs, logical_sha, rmap, files, go_mods, poly_info)
-    save_json(out_dir, "dep-graph.json", dgrp, compact=True)
-    save_json(out_dir, "test-map.json", tmap, compact=True)
-
     denom = build_surface_denominator(logical_sha, go_sem, poly_info, sinks)
-    save_json(out_dir, "surface-denominator.json", denom, compact=True)
+    py = poly_info["python"]
+    links = test_links(go_sem, py)
+    tmap["reverse_index"] = {"kind": "test_links", "count": len(links), "status": "candidate"}
+    if len(links) <= 100:
+        tmap["test_links"] = links
+    else:
+        tmap["summary_only"] = True
+    datasets = {"go_" + k: v for k, v in go_sem.items() if isinstance(v, list)}
+    datasets.update({"python_" + k: v for k, v in py.items() if isinstance(v, list)})
+    datasets.update({"ts_js_" + k: v for k, v in poly_info["ts_js"].items() if isinstance(v, list)})
+    datasets.update({"test_links": links, "tables": sinks["sql_or_orm_tables"],
+                     "redis_keys": sinks["redis_or_prefixed_keys"],
+                     "python_test_files": tmap["standalone_python_tests"],
+                     "js_test_scripts": tmap["standalone_js_verify_or_test_scripts"],
+                     "admitted_files": files, "repository": [{k: v for k, v in rmap.items() if k != "generated_at"}],
+                     "go_modules": list(dgrp["go_modules"].items()),
+                     "go_test_modules": list(tmap["go_modules"].items())})
+    config = {"window": args.window, "label": args.label,
+              "workspace_sha256": sha(Path(args.manifest).read_bytes()) if args.manifest else None}
+    if args.runtime_routes:
+        raw = args.runtime_routes.read_bytes()
+        runtime = json.loads(raw)
+        if runtime["commit_sha"] != logical_sha or not runtime["routes"]:
+            raise ValueError("stale or empty runtime route manifest")
+        config["runtime_sha256"] = sha(raw)
+        def identities(records):
+            return collections.Counter((r["path"], r["handler"]) for r in records)
+        actual, detected = identities(runtime["routes"]), identities(py["routes"])
+        datasets["missing_routes"] = sorted((actual - detected).elements())
+        datasets["extra_routes"] = sorted((detected - actual).elements())
+        denom["runtime_comparison"] = "MATCH" if actual == detected else "MISMATCH"
+        if actual != detected:
+            denom["coverage_status"] = "BLOCKED"
+    pointer = write_ledger(out_dir, "inventory", logical_sha, config, datasets)
+    for filename, summary in (("repo-map", rmap), ("dep-graph", dgrp), ("test-map", tmap),
+                              ("surface-denominator", denom)):
+        save_json(out_dir, filename + ".json", dict(summary, ledger=pointer), compact=True)
+    save_json(out_dir, "hotspots.json", hotspots, compact=True)
 
     # Ensure findings.json exists if initializing a brand-new pack
     findings_p = os.path.join(out_dir, "findings.json")
@@ -904,15 +906,17 @@ def main(argv: list[str] | None = None) -> int:
         scaffold = [
             f"# {os.path.basename(pack_abs)} · V4 可验证工程知识包导航",
             "",
-            f"> `last_verified_commit`: `{logical_sha}` · 检索协议：先读本页 → `generated/index.json` → 1–2 份目标文档 → **必经 `resolve_context.py` 或 `read_file` 1 跳回源核实锚点代码**。",
+            f"> `last_verified_commit`: `{logical_sha}` · 先独立封存无题卷，随后按需查本页、`generated/index.json` 和相关文档。 **必经套件命令 resolve_context.py 或 `read_file` 1 跳回源核实锚点代码**。",
             "> **防外推红线**：文档未明文写出内部条件或返回语义处，严禁凭函数名或 `Test*` 名称反推，须回源或标注 `UNVERIFIED`。",
             "",
             "## 自动盘点分母基线",
             f"- 洁净文件数：`{rmap['clean_tracked_files']}` ｜ Go 路由：`{counts['go_routes']}` ｜ TS/JS 路由：`{counts['ts_js_routes']}` ｜ Python 路由：`{counts['python_routes']}`",
-            f"- Go 接口实现配对：`{counts['go_interface_implementations']}` ｜ 1 跳错误重映射：`{counts['go_error_remap_helpers']}` ｜ 数据表/键：`{counts['sql_or_orm_tables']}` / `{counts['redis_or_prefixed_keys']}`",
+            f"- Go 同包基础签名匹配：`{counts['go_interface_implementations']}` ｜ 1 跳错误重映射：`{counts['go_error_remap_helpers']}` ｜ 数据表/键：`{counts['sql_or_orm_tables']}` / `{counts['redis_or_prefixed_keys']}`",
             "",
             "## 核心入口索引",
-            "- 显性规则、接口接缝与错误重映射：[details/auto-explicit-truths.md](details/auto-explicit-truths.md)",
+            "- 显性规则与守卫：[generated/explicit-truths.json](generated/explicit-truths.json)",
+            f"- 分片静态候选 {denom['coverage_status']}，未解析 {denom['unresolved_count']} 项。不能据此推定已覆盖。",
+
             "- 业务表面分母账本：`generated/surface-denominator.json`",
             "- 模块依赖与环检测图：`generated/dep-graph.json`",
             "- 最小测试命令映射：`generated/test-map.json`",
@@ -921,8 +925,9 @@ def main(argv: list[str] | None = None) -> int:
             fh.write("\n".join(scaffold) + "\n")
         print(f"  scaffolded AGENTS.md ({len(scaffold)} lines)")
 
-    save_json(out_dir, "index.json", build_reverse_index(pack_abs, logical_sha), compact=True)
-    return 0
+    save_index(pack_abs, build_reverse_index(pack_abs, logical_sha), dump_compact_one_line_entries)
+    print("Static candidates:", denom["coverage_status"], "unresolved:", denom["unresolved_count"])
+    return int(args.require_resolved and denom["coverage_status"] == "BLOCKED")
 
 
 if __name__ == "__main__":

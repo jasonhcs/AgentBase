@@ -1,6 +1,6 @@
 # Craft Web · 后端服务、定时任务与公共组件明细（无损附录）
 
-> `last_verified_commit`: `410dab617fdca8c8e14f346a0f2b4a0ba0406a09`  
+> `last_verified_commit`: `7abe640f4d9bddef81de1808ae5869f8c291b869`
 > 确定性账本：[../generated/backend-inventory.json](../generated/backend-inventory.json) · [../generated/schema-inventory.json](../generated/schema-inventory.json)
 
 ## 1. `backend/control.sh` 进程集合 `[Script]`
@@ -16,8 +16,8 @@
 ## 2. `app/idip` 额外配置与连接池 `[Script][Read]`
 
 - 源码：`backend/app/idip/main.go:46-54`
-- `Setup` 内额外调用 `webapicfg.InitFromRainbow()` 加载 `webapi/app.yaml`（失败直接 `log.Fatalf`），用于同进程执行 UGC 治理类指令（删评论、发系统消息、清私信、改用户资料等）。
-- `webapimodel.SetDbPoolOverride(maxOpen, maxIdle)` 收敛 `instance_agent` 连接池：默认 **`50 / 25`**（`webapi/app.yaml` 的 `idip_db_max_*_conns` 可调）。
+- `Setup` 内额外调用 `webapicfg.InitFromRainbow()` 加载 「webapi/app.yaml」（失败直接 `log.Fatalf`），用于同进程执行 UGC 治理类指令（删评论、发系统消息、清私信、改用户资料等）。
+- `webapimodel.SetDbPoolOverride(maxOpen, maxIdle)` 收敛 `instance_agent` 连接池：默认 **`50 / 25`**（「webapi/app.yaml」 的 `idip_db_max_*_conns` 可调）。
 
 ## 3. `app/audit` 后台任务周期与泳道规则 `[Script][Read]`
 
@@ -46,16 +46,16 @@
 
 ## 5. `app/ingame` 上游 `tbuspp` 服务与后台 worker `[Script]`
 
-- `trpc_go.yaml` 上游 **5** 个 `tbuspp/tsf4g` Client 服务：
+- `backend/app/ingame/trpc_go.yaml` 上游 **5** 个 `tbuspp/tsf4g` Client 服务：
   - `InGame.player.backend.PlayerForSvrService`
   - `InGame.account_map.backend.AccountMappingForSvrService`
   - `InGame.leaderboards.backend.LeaderboardForSvrService`
   - `InGame.lobby.backend.LobbyForSvrService`
   - `InGame.match.MatchService`
-- `app/ingame/main.go:37-39` 挂载的后台 worker：
+- `backend/app/ingame/main.go:37-39` 挂载的后台 worker：
   - `Leaderboard.RunCreateWorker`、`rm.RunMatchWorker`、`rm.RunRoomStateWorker`、`rm.RunAdminCleanupWorker`、`Social.RunWorker`、`Analytics.RunWorker`、`multiplayerready.Run`
 
-## 6. 防沉迷（`health_profile.go` / `play_session.go` / `config_auth_gateway.go`） `[Script][Read]`
+## 6. 防沉迷（`backend/biz/service/health_profile.go` / `backend/biz/service/play_session.go` / `backend/config/config_auth_gateway.go`） `[Script][Read]`
 
 - `healthRequestTimeout(p)`（`backend/biz/service/health_profile.go:53-59`）：`TimeoutMs <= 0` 时兜底 **`2 * time.Second`**（2 秒）。
 - 三套互斥 Redis 闸门键（`scope` 为 `login` 或 `timing`）：
@@ -64,14 +64,14 @@
   - `health:gate:native:{scope}:{uid}`（原生壳）
 - 扫描任务 `StartPlaySessionSweepCron`（`backend/biz/service/play_session.go:48-50`）：`playSweepInterval = 30s`、`playSweepLockKey = "play_session_sweep:lock"`、`playSweepLockTTL = 25s`（无自动续租）。
 
-## 7. `component/ace/cache.go` 内容审核缓存 `[Script][Read]`
+## 7. `backend/component/ace/cache.go` 内容审核缓存 `[Script][Read]`
 
 - `VerifyTextCached`：key 为 `text:{SceneID}:{sha256(Text)}`（不含用户）；
 - **通过缓存 `1h`**、**不通过缓存 `10min`**（含 `FilteredText` 屏蔽文）；
 - **调用失败（`Code < 0`：超时/网络/回包异常）不缓存**，下次重新送审；
 - 未配置或开关未命中时绕开缓存读写，保证开关热更即时生效。
 
-## 8. `component/cos/url.go` 路径与生命周期规则 `[Script][Read]`
+## 8. `backend/component/cos/url.go` 路径与生命周期规则 `[Script][Read]`
 
 - 通用临时前缀 `BuildTmpPath` → `tmp/{env}/{sub}/...`，由 COS 桶生命周期规则 **7 天自动过期**（无后端清理逻辑），仅限 `audit-shot` 等“用完即弃”对象。
 - **禁造 `{env}/temp/`**。
@@ -79,7 +79,7 @@
 
 ## 9. `dropLegacyTables` 精确删表清单 `[Script]`
 
-- 源码：`backend/biz/repository/database_legacy_migrations.go:643-666`
+- 源码：`backend/biz/repository/database_legacy_migrations.go:646-669`
 - **环境限制**：仅**非 SQLite** 环境执行（`sqlite` 直接 `return nil`）。
 - 共清理 **14** 张表（1 张非 `evolver_` + **13** 张 `evolver_*`）：
   - `competition_submission_like`

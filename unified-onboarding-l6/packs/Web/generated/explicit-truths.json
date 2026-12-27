@@ -1,6 +1,6 @@
 {
   "extractor_version": "v4.0-unified",
-  "generated_at": "2026-12-27T13:16:06.424967+00:00",
+  "generated_at": "2026-12-27T15:25:51.082785+00:00",
   "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
   "rule_files": [
     {"path": ".cursor/rules/backend.mdc", "rules": ["L13: - Handler：解析 → 调构造注入的 Service 接口 → 写响应。禁止业务逻辑、直连 GORM/Redis。禁止 handler 包内（含包级函数）调 `GetXxxService()`；组合根唯一在 module 的 `RegisterRoutes`/`NewRouter`，由它调 `GetXxxService()` 注入构造器。", "L14: - Service：业务编排。禁止碰 `*http.Request` / 写 HTTP；禁止持有其它 `XxxService` 做 1:1 转发（要数据注 repo，或 handler 直接依赖该域 service）。", "L15: - Repository：返回 `*models.X`，不返回 DTO。禁止业务规则、外部 HTTP、`repository → service`。", "L16: - Component：禁止依赖 `biz/`。", "L17: - IO 透传 `r.Context()`；禁止业务路径 `panic`；`init()` 无副作用。", "L21: 业务码与中文文案**只在** [`biz/errcode/errcode.go`](mdc:backend/biz/errcode/errcode.go)。判错 `errors.Is` / `errors.As`。禁止 `strings.Contains(err.Error(), ...)`、自建包装、拆 `.Message` 拼接。整颗 `*errcode.Error` 往上抛。换码前必须打底层 log。", "L35: 公网业务响应用 [`biz/httputil`](mdc:backend/biz/httputil) 的 `WriteOK` / `WriteBiz` / `WriteErr`（HTTP 恒 200，信封由 gateway 约定）。`app/mainserver/internal/trpc/httputil` 只做 BindJSON / ClientIP / multipart，**不是**第二套信封。禁止另造业务 JSON 信封。身份 `identity.UserID(ctx)`；401/403 由 gatewa", "L49: 进程级 filter 只用 `trpcfilter.ServerFilter`，禁止在 module/handler 另写中间件。`serverkit.Run` 的进程：main **不要**再 `tfilter.Register`。不走 serverkit（aigc / webapi）：main 里 Register + `requestid.Install()`；yaml 顺序 `recovery → requestid → identity → envchain`。禁止手拼 requestid；异步用 `re", "L51: 跨请求业务状态持久化到 DB / Redis。跨实例并发写须在共享存储上保证业务约束，可按场景选择条件更新、唯一约束、事务行锁或分布式锁。平台产物持久化到 COS，长连接推送走 Redis Pub/Sub。", "L53: 内部积分与审核（`forge-agent → mainserver` `InternalService :8083`）使用原生 tRPC + 北极星，版本提交与工程工具箱（`forge-agent → mainserver` `/internal/forge-toolbox/*`）走内部 HTTP 鉴权，其余平台业务接口保持 gateway HTTP；使用生成客户端，连接参数统一在 `trpc_go.yaml`。内部端口不暴露公网，调用方须带七彩石 `internal_rpc_token`（`internal_au", "L55: - 项目版本与工作区快照统一采用 COS V2 CAS（`SnapshotFormatV2CAS = \"v2_cas\"`），全链路零 CFS 挂载、零本地 `agent-cli` 子进程；存量 V1 版本经 `version_legacy_upgrader` 按需升级。", "L56: - `chathost` 为无状态纯 Go BFF，运行事件流、steer 回执与活跃索引统一落 Redis（`app/chathost/internal/core/stream_store.go`），不替代平台业务表或 COS 产物。"]},
@@ -33,19 +33,33 @@
     {"path": "backend/config/scene_editor_config_test.go", "tests": ["TestGetSceneEditorBoxPath", "TestJS2DSceneEditorEnabled_YAMLUnmarshal", "TestChatHostYAMLKeepsImageDefaults"], "skips_test_files": false}
   ],
   "denominator_counts": {
-    "go_files_ast_parsed": 1591,
-    "go_functions_and_methods": 5000,
-    "go_interfaces": 464,
-    "go_interface_implementations": 300,
+    "go_files_ast_parsed": 1573,
+    "go_functions_and_methods": 14016,
+    "go_interfaces": 448,
+    "go_interface_implementations": 6,
     "go_routes": 632,
-    "ts_js_routes": 45,
+    "go_interface_candidates": 1306,
+    "python_definitions": 436,
+    "python_tests": 249,
     "python_routes": 0,
-    "ts_js_guards": 50,
     "python_guards": 0,
+    "python_models": 0,
+    "python_writes": 87,
+    "python_signals": 1,
+    "python_plugins": 0,
+    "python_tasks": 0,
+    "python_enqueue": 0,
+    "python_config": 166,
+    "python_effects": 82,
+    "python_dependencies": 488,
+    "python_extension_classes": 14,
+    "python_unresolved": 0,
+    "ts_js_routes": 45,
+    "ts_js_guards": 127,
     "go_error_remap_helpers": 75,
     "go_swallowed_error_candidates": 278,
-    "sql_or_orm_tables": 174,
-    "redis_or_prefixed_keys": 743
+    "sql_or_orm_tables": 169,
+    "redis_or_prefixed_keys": 517
   },
   "one_hop_error_remap_helpers": [
     {"file": "backend/app/aigc/internal/queue/resource_async_unavailable.go", "line": 16, "func": "failUnavailableAsyncResource", "kind": "error_remap_helper", "detail": ["errors.Is(errcode.ErrAigcUnavailable)", "errors.Is(repository.ErrStateConflict)"]},
@@ -70,25 +84,11 @@
     {"file": "backend/app/webapi/service/game_authors.go", "line": 962, "func": "(GameAuthorImpl).UpdateAuthorInfo", "kind": "error_remap_helper", "detail": ["errors.Is(lib.ErrImageContentInvalid)", "errors.Is(lib.ErrImageInvalidFormat)", "errors.Is(lib.ErrImageTooLarge)"]}
   ],
   "interface_seams_sample": [
-    {"interface": "modelclient.AposeCharacterClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "modelclient.hyapiProviderClient", "impl_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "methods": ["AposeCharacter"]},
-    {"interface": "modelclient.AposeCharacterClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "hyapi.Provider", "impl_file": "backend/component/hyapi/provider.go", "methods": ["AposeCharacter"]},
-    {"interface": "modelclient.SubjectSegmentClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "modelclient.hyapiProviderClient", "impl_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "methods": ["SubjectSegment"]},
-    {"interface": "modelclient.SubjectSegmentClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "hyapi.Provider", "impl_file": "backend/component/hyapi/provider.go", "methods": ["SubjectSegment"]},
-    {"interface": "modelclient.PoseStandardizeClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "modelclient.hyapiProviderClient", "impl_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "methods": ["PoseStandardize"]},
-    {"interface": "modelclient.PoseStandardizeClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "hyapi.Provider", "impl_file": "backend/component/hyapi/provider.go", "methods": ["PoseStandardize"]},
-    {"interface": "modelclient.TextGenerateClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "service.directResourceTaggingModel", "impl_file": "backend/biz/service/aigc_client_resolver.go", "methods": ["TextGenerate"]},
-    {"interface": "modelclient.TextGenerateClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "aigcservice.pooledResourceTaggingModel", "impl_file": "backend/app/aigc/internal/service/resource_tagging_model.go", "methods": ["TextGenerate"]},
-    {"interface": "modelclient.TextGenerateClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "modelclient.hyapiLLMClient", "impl_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "methods": ["TextGenerate"]},
-    {"interface": "modelclient.VisionDescribeClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "service.directResourceTaggingModel", "impl_file": "backend/biz/service/aigc_client_resolver.go", "methods": ["VisionDescribe"]},
-    {"interface": "modelclient.VisionDescribeClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "aigcservice.pooledResourceTaggingModel", "impl_file": "backend/app/aigc/internal/service/resource_tagging_model.go", "methods": ["VisionDescribe"]},
-    {"interface": "modelclient.VisionDescribeClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "modelclient.hyapiLLMClient", "impl_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "methods": ["VisionDescribe"]},
-    {"interface": "modelclient.PromptReviseClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "modelclient.hyapiLLMClient", "impl_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "methods": ["RevisePrompt"]},
-    {"interface": "modelclient.PromptReviseClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "aigcservice.AIResourceService", "impl_file": "backend/app/aigc/internal/service/ai_resource_service.go", "methods": ["RevisePrompt"]},
-    {"interface": "modelclient.PromptReviseClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "aigcpb.UnimplementedAigcService", "impl_file": "backend/proto/aigc/aigc.trpc.go", "methods": ["RevisePrompt"]},
-    {"interface": "modelclient.PromptReviseClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "server.AigcServer", "impl_file": "backend/app/aigc/internal/server/aigc_server.go", "methods": ["RevisePrompt"]},
-    {"interface": "modelclient.PromptReviseClient", "iface_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "implementer": "aigcpb.AigcServiceClientProxyImpl", "impl_file": "backend/proto/aigc/aigc.trpc.go", "methods": ["RevisePrompt"]},
     {"interface": "modelclient.ModelNamer", "iface_file": "backend/app/aigc/internal/modelclient/image_client.go", "implementer": "modelclient.hyapiImageToImageClient", "impl_file": "backend/app/aigc/internal/modelclient/image_client.go", "methods": ["ModelName"]},
     {"interface": "modelclient.ModelNamer", "iface_file": "backend/app/aigc/internal/modelclient/image_client.go", "implementer": "modelclient.hyapiProviderClient", "impl_file": "backend/app/aigc/internal/modelclient/hyapi_client.go", "methods": ["ModelName"]},
-    {"interface": "modelclient.ModelNamer", "iface_file": "backend/app/aigc/internal/modelclient/image_client.go", "implementer": "modelclient.seedreamClient", "impl_file": "backend/app/aigc/internal/modelclient/image_client.go", "methods": ["ModelName"]}
+    {"interface": "modelclient.ModelNamer", "iface_file": "backend/app/aigc/internal/modelclient/image_client.go", "implementer": "modelclient.hyapiTextToImageClient", "impl_file": "backend/app/aigc/internal/modelclient/image_client.go", "methods": ["ModelName"]},
+    {"interface": "modelclient.ModelNamer", "iface_file": "backend/app/aigc/internal/modelclient/image_client.go", "implementer": "modelclient.seedreamClient", "impl_file": "backend/app/aigc/internal/modelclient/image_client.go", "methods": ["ModelName"]},
+    {"interface": "modelclient.ModelNamer", "iface_file": "backend/app/aigc/internal/modelclient/image_client.go", "implementer": "modelclient.venusImageClient", "impl_file": "backend/app/aigc/internal/modelclient/image_client.go", "methods": ["ModelName"]},
+    {"interface": "httpx.credentialHinter", "iface_file": "backend/component/httpx/transport.go", "implementer": "httpx.BearerSigner", "impl_file": "backend/component/httpx/signer.go", "methods": ["CredentialHint"]}
   ]
 }
