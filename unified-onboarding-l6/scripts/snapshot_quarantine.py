@@ -21,6 +21,8 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
+from pathlib import Path
 import shutil
 import stat
 import subprocess
@@ -113,11 +115,14 @@ def is_secret_name(rel_path: str) -> bool:
         return False
     # Allow normal source code files that happen to have `secret` in filename (e.g. `secret_redactor.go`)
     # ONLY treat config/key/data/dotfile or exact secret files as sensitive credentials.
-    if base.startswith(".env") or low_base.endswith((".pem", ".key", ".p12", ".pfx", ".keystore")):
+    if low_base.startswith(".env") or low_base.endswith((".pem", ".key", ".p12", ".pfx", ".keystore")):
         return True
     if low_base in ("id_rsa", "id_ed25519", "credentials.json", "secrets.json", "secrets.yaml", "secrets.yml", ".npmrc", ".pypirc"):
         return True
-    return False
+    if low_base in (".netrc", ".git-credentials", ".gitconfig", ".dockerconfigjson") or low_base.endswith((".jks", ".kdbx")):
+        return True
+    return (("secret" in low_base or "credential" in low_base)
+            and Path(low_base).suffix not in SOURCE_SUFFIXES)
 
 
 def matches_any_glob(rel_path: str, globs: list[str]) -> bool:
@@ -144,6 +149,202 @@ def matches_any_glob(rel_path: str, globs: list[str]) -> bool:
     return False
 
 
+SOURCE_SUFFIXES = frozenset("""
+.py .pyi .go .rs .c .cpp .cc .h .hpp .cs .java .scala .kt .swift .rb .php
+.ts .tsx .js .jsx .mjs .cjs .vue .svelte .dart .ex .exs .lua .proto .sql
+""".split())
+BLIND_METADATA = (".agentbase-snapshot.json", "leakage_audit.json")
+BLIND_NOISE = {d.lower() for d in DEFAULT_NOISE_DIRS} | {
+    ".hg", ".svn", ".tox", ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    ".turbo", ".npm", ".yarn", ".pnpm-store", ".gocache", ".gomodcache", ".hypothesis",
+    ".idea", ".vscode", ".ssh", ".aws", ".kube", "htmlcov", "shared_cache", "shared-cache",
+    "logs", "artifacts", "gocache", "gomodcache", "site-packages",
+}
+AGENT_DOCS = {
+    "agents.md", "agent.md", "claude.md", "gemini.md", "skill.md", ".cursorrules",
+    ".cursor", ".codebuddy", ".agents", ".agent", ".codex", ".claude", ".windsurf",
+    ".copilot", ".orca", "copilot-instructions.md", "agentbase", ".agentbase",
+    "team_agent_context", "team_agent_context_sdk", ".aider", ".clinerules", ".skills",
+}
+# Commit pinning excludes all subsequent additions, regardless of their names.
+# These rules also strip recognisable evaluation artefacts already in that commit.
+BLIND_ARTIFACT = re.compile(
+    r"(?:^|[._ -])(?:answers?|answer[-_]key|solutions?|gold(?:en)?[-_](?:patch|answer)|"
+    r"judge|grader|holdout|hidden[-_]?tests?|tests?[-_]?(?:hidden|post[-_]?patch|added|later|holdout|judge)|"
+    r"post[-_]?(?:patch|hoc)[-_]?(?:regression[-_]?)?tests?|(?:added|post|new|extra|later|patch|private|oracle|eval)[-_]?(?:regression[-_]?)?tests?|"
+    r"eval(?:uation)?s?|benchmarks?[-_]results?|receipts?|reports?|scorecards?|"
+    r"(?:old|business|repo|test|dep|knowledge|surface|code)[-_]?(?:graphs?|maps?|denominator)|"
+    r"knowledge[-_]?packs?|business[-_]?coverage|ai[-_]?context|agent[-_]?(?:instructions|context)|"
+    r"history|prior[-_]runs?|past[-_]runs?|shared[-_]?cache|评测|评估|答案|评委|旧图|业务图谱)"
+    r"(?:$|[._ -])", re.I,
+)
+
+
+def blind_exclusion(rel: str) -> str | None:
+    parts = rel.lower().split("/")
+    if any(p in BLIND_NOISE or p.endswith((".pyc", ".pyo", ".tsbuildinfo")) for p in parts):
+        return "noise_dirs"
+    if any(p in AGENT_DOCS or p.endswith(".instructions.md") or fnmatch.fnmatch(p, "agents*.md") for p in parts):
+        return "stripped_agent_docs"
+    if any(p.startswith(".env") or is_secret_name(p) for p in parts):
+        return "secret_files"
+    if any(p in BLIND_METADATA or (BLIND_ARTIFACT.search(p) and not (
+            Path(p).stem in {"history", "report", "reports"} and Path(p).suffix in SOURCE_SUFFIXES))
+           for p in parts):
+        return "evaluation_material"
+    return None
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _encoded(obj: Any) -> bytes:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
+
+
+def _raise_walk_error(error: OSError) -> None:
+    raise error
+
+
+def file_inventory(root: Path, *, skip_metadata: bool = False) -> dict[str, tuple[int, str]]:
+    """Fingerprint regular files and executable bits. No links or special files."""
+    inventory = {}
+    for base, dirs, files in os.walk(root, onerror=_raise_walk_error):
+        for name in dirs + files:
+            path = Path(base) / name
+            mode = path.lstat().st_mode
+            if stat.S_ISDIR(mode):
+                continue
+            if not stat.S_ISREG(mode) or path.stat().st_nlink != 1:
+                raise PermissionError("UNSAFE_LINK_OR_SPECIAL_FILE")
+            rel = path.relative_to(root).as_posix()
+            if not (skip_metadata and rel in BLIND_METADATA):
+                inventory[rel] = (mode & 0o111, _digest(path.read_bytes()))
+    return inventory
+
+
+def verify_blind_snapshot(root: Path) -> dict:
+    inventory = file_inventory(root, skip_metadata=True)
+    meta, audit = [(root / f).read_bytes() for f in BLIND_METADATA]
+    result = json.loads(meta)
+    expected = json.loads(audit)
+    if (not inventory or result.get("snapshot_version") != "v4-blind-1"
+            or any(blind_exclusion(p) for p in inventory)
+            or result.get("tree_sha256") != _digest(_encoded(inventory))
+            or result.get("leakage_audit_sha256") != _digest(audit)
+            or result != dict(expected, leakage_audit_sha256=_digest(audit))
+            or expected.get("snapshot_id") != _digest(_encoded(
+                {k: v for k, v in expected.items() if k != "snapshot_id"}))):
+        raise ValueError("INVALID_BLIND_SNAPSHOT")
+    return result
+
+
+def _blind_snapshot(src: Path, dest: Path, commit: str | None, excludes: list[str],
+                    quarantine: list[str]) -> dict:
+    counts = dict.fromkeys(("noise_dirs", "secret_files", "stripped_agent_docs", "exclude_globs",
+                            "quarantined_docs", "evaluation_material", "internal_symlinks"), 0)
+
+    def accept(rel: str) -> bool:
+        if "\\" in rel or any(p in ("", ".", "..") for p in rel.split("/")):
+            raise ValueError("INVALID_SNAPSHOT_PATH")
+        reason = blind_exclusion(rel)
+        for pattern_list, key in ((quarantine, "quarantined_docs"), (excludes, "exclude_globs")):
+            if not reason and any(matches_any_glob(p.as_posix(), pattern_list)
+                                  for p in (Path(rel), *Path(rel).parents)):
+                reason = key
+        if reason:
+            counts[reason] += 1
+        return not reason
+
+    def check_link(rel: str, target: str) -> None:
+        # Do not re-create even internal links. A target could itself be filtered.
+        if (os.path.isabs(target) or "\\" in target
+                or not Path(os.path.normpath(src / Path(rel).parent / target)).is_relative_to(src)):
+            raise PermissionError("SYMLINK_ESCAPE_BLOCKED")
+        counts["internal_symlinks"] += 1
+
+    def write(rel: str, data: bytes, executable: bool) -> None:
+        path = dest / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as stream:
+            stream.write(data)
+        path.chmod(0o755 if executable else 0o644)
+
+    head = "NO_GIT_WORKTREE"
+    if commit or (src / ".git").exists():
+        git = ["git", "--no-replace-objects", "-C", str(src)]
+        if Path(subprocess.check_output(git + ["rev-parse", "--show-toplevel"], text=True).strip()) != src:
+            raise ValueError("SOURCE_MUST_BE_REPOSITORY_ROOT")
+        head = subprocess.check_output(git + ["rev-parse", "--verify", "--end-of-options",
+                                              (commit or "HEAD") + "^{commit}"], text=True).strip()
+        if commit and head != commit:
+            raise ValueError("FULL_COMMIT_SHA_REQUIRED")
+        entries = subprocess.check_output(git + ["ls-tree", "-r", "-z", head]).split(b"\0")
+        with subprocess.Popen(git + ["cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as batch:
+            try:
+                for entry in entries:
+                    if not entry:
+                        continue
+                    meta, raw = entry.split(b"\t", 1)
+                    mode, kind, oid = meta.split()
+                    rel = raw.decode()
+                    if mode != b"120000" and not accept(rel):
+                        continue
+                    if kind != b"blob":
+                        raise ValueError("UNMATERIALIZED_SUBMODULE")
+                    batch.stdin.write(oid + b"\n")
+                    batch.stdin.flush()
+                    sha, typ, size = batch.stdout.readline().split()
+                    blob = batch.stdout.read(int(size))
+                    if sha != oid or typ != kind or len(blob) != int(size) or batch.stdout.read(1) != b"\n":
+                        raise ValueError("INVALID_GIT_BLOB")
+                    if mode == b"120000":
+                        check_link(rel, blob.decode())
+                    else:
+                        write(rel, blob, mode == b"100755")
+            finally:
+                batch.stdin.close()
+        if batch.returncode:
+            raise ValueError("GIT_EXPORT_FAILED")
+    else:
+        # Unversioned input is useful for synthetic tool controls only.
+        for root, dirs, files in os.walk(src, onerror=_raise_walk_error):
+            for name in list(dirs) + files:
+                path = Path(root) / name
+                rel = path.relative_to(src).as_posix()
+                if path.is_symlink():
+                    check_link(rel, os.readlink(path))
+                    if not path.resolve().is_relative_to(src):
+                        raise PermissionError("SYMLINK_ESCAPE_BLOCKED")
+                    if name in dirs:
+                        dirs.remove(name)
+                elif not accept(rel):
+                    if name in dirs:
+                        dirs.remove(name)
+                elif name in files:
+                    st = path.lstat()
+                    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+                        raise PermissionError("UNSAFE_LINK_OR_SPECIAL_FILE")
+                    write(rel, path.read_bytes(), bool(st.st_mode & stat.S_IXUSR))
+
+    inventory = file_inventory(dest)
+    if not inventory:
+        raise ValueError("EMPTY_BLIND_SNAPSHOT")
+    audit = {
+        "snapshot_version": "v4-blind-1", "source_commit_sha": head, "commit_sha": head,
+        "tree_sha256": _digest(_encoded(inventory)), "included_file_count": len(inventory),
+        "excluded_counts": counts, "detected_sensitive_file_count": counts["secret_files"],
+        "stripped_existing_agent_docs": True, "contact_history": "NOT_RUN",
+        "policy_sha256": _digest(_encoded([sorted(excludes), sorted(quarantine)])),
+    }
+    audit["snapshot_id"] = _digest(_encoded(audit))
+    (dest / BLIND_METADATA[1]).write_bytes(_encoded(audit))
+    manifest = dict(audit, leakage_audit_sha256=_digest(_encoded(audit)))
+    (dest / BLIND_METADATA[0]).write_bytes(_encoded(manifest))
+    return verify_blind_snapshot(dest)
+
+
 def create_quarantined_snapshot(
     repo_path: str,
     dest_path: str,
@@ -153,25 +354,38 @@ def create_quarantined_snapshot(
     repo_label: str | None = None,
     extra_excludes: list[str] | None = None,
     strip_existing_agent_docs: bool = False,
+    blind_eval: bool = False,
 ) -> dict[str, Any]:
     repo_abs = os.path.realpath(os.path.abspath(repo_path))
     if not os.path.isdir(repo_abs):
         raise FileNotFoundError(f"Source repository does not exist: {repo_abs}")
 
     dest_abs = os.path.abspath(dest_path)
+    if Path(dest_abs).resolve().is_relative_to(repo_abs):
+        raise PermissionError("DEST_INSIDE_SOURCE")
+    if blind_eval and manifest_path:
+        import yaml  # optional, only needed for a supplied workspace policy
+        with open(manifest_path, encoding="utf-8") as stream:
+            policy = yaml.safe_load(stream)["repositories"][repo_label or os.path.basename(repo_abs)]
+        # Historical broad globs also match normal source such as secret_redactor.go.
+        # Apply those via is_secret_name and preserve explicit project exclusions.
+        ws_excludes = [g for g in policy.get("exclude_globs", [])
+                       if g.lower() not in ("**/*secret*", "**/*credential*", "*secret*", "*credential*")]
+        ws_quarantined = [d["path"] if isinstance(d, dict) else d for d in policy.get("quarantined_docs", [])]
+    else:
+        ws_excludes, ws_quarantined = _parse_workspace_yaml(manifest_path, repo_label or os.path.basename(repo_abs))
     # Atomic no-clobber directory creation: os.mkdir raises FileExistsError if dest_abs already exists!
     parent_dir = os.path.dirname(dest_abs)
     if parent_dir:
         os.makedirs(parent_dir, exist_ok=True)
     try:
-        os.mkdir(dest_abs, 0o755)
+        os.mkdir(dest_abs, 0o700 if blind_eval else 0o755)
     except FileExistsError as exc:
         raise FileExistsError(
             f"FAIL_CLOSED_DEST_EXISTS: Refusing to overwrite existing destination `{dest_abs}`"
         ) from exc
 
     label = repo_label or os.path.basename(repo_abs.rstrip("/"))
-    ws_excludes, ws_quarantined = _parse_workspace_yaml(manifest_path, label)
     all_excludes = list(ws_excludes) + list(extra_excludes or [])
 
     excluded_counts = {
@@ -185,6 +399,8 @@ def create_quarantined_snapshot(
     detected_secrets: list[str] = []
 
     try:
+        if blind_eval:
+            return _blind_snapshot(Path(repo_abs), Path(dest_abs), commit, all_excludes, ws_quarantined)
         if commit:
             # Export exact commit tree via git archive tar pipe into memory/validation loop
             # without touching source working tree!
@@ -399,6 +615,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--label", default=None, help="Optional repository key in workspace manifest")
     ap.add_argument("--exclude", action="append", default=[], help="Additional exclude glob(s)")
     ap.add_argument("--strip-agent-docs", action="store_true", help="Strip existing AGENTS.md/.cursor for blind cold-start tests")
+    ap.add_argument("--blind-eval", action="store_true", help="Export pinned tree without .git and emit redacted leakage audit")
     args = ap.parse_args(argv)
 
     try:
@@ -410,9 +627,11 @@ def main(argv: list[str] | None = None) -> int:
             repo_label=args.label,
             extra_excludes=args.exclude,
             strip_existing_agent_docs=args.strip_agent_docs,
+            blind_eval=args.blind_eval,
         )
-    except (FileExistsError, PermissionError, FileNotFoundError) as exc:
-        print(f"[SNAPSHOT BLOCKED] {exc}", file=sys.stderr)
+    except Exception as exc:
+        reason = str(exc) if re.fullmatch(r"[A-Z_]+", str(exc)) else type(exc).__name__
+        print(f"[SNAPSHOT BLOCKED] {reason}", file=sys.stderr)
         return 1
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0
