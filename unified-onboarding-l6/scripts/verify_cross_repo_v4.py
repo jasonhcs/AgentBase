@@ -202,9 +202,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--baseline-web", default=None, help="Baseline (N-1) Web tree")
     ap.add_argument("--candidate-web", default=None, help="Candidate (N) Web tree")
     ap.add_argument("--strict-v4", action="store_true", help="Check pinned Craft document and both source roots")
-    ap.add_argument("--contracts", default=os.path.join(os.path.dirname(__file__), "../packs/cross-repo-contracts.md"))
+    contracts = ap.add_mutually_exclusive_group()
+    contracts.add_argument("--contracts", help="Trusted full-source maintenance document")
+    contracts.add_argument("--visible-contract", action="store_true",
+                           help="Validate the visible source anchors and parity only, without the maintenance document")
     ap.add_argument("--json-out", default=None)
     args = ap.parse_args(argv)
+    if args.visible_contract and not args.strict_v4:
+        ap.error("--visible-contract requires --strict-v4")
+    if args.visible_contract and any((args.baseline_ca, args.candidate_ca, args.baseline_web, args.candidate_web)):
+        ap.error("--visible-contract only accepts the two audited source roots")
 
     failures: list[str] = []
     warnings: list[str] = []
@@ -214,14 +221,36 @@ def main(argv: list[str] | None = None) -> int:
             failures.append("Craft strict checks require both roots")
         else:
             from verify_pack_v4 import check_v4_anti_hallucination_gates, resolve_repo_sha, check_docs
-            docs = {"cross-repo-contracts.md": _read(args.contracts)}
+            from blind_pack import blind_metadata
             roots = {k: (p, resolve_repo_sha(p)[1]) for k, p in [("Web", args.web), ("CodingAgent", args.ca)]}
-            failures.extend(check_docs(docs, roots)[0])
-            failures.extend(check_v4_anti_hallucination_gates(docs, []))
+            try:
+                snapshots = [blind_metadata(path) for path, _ in roots.values()]
+                if args.visible_contract and all(snapshots):
+                    # The fixed Craft adapter's inputs. Do not consult the legacy
+                    # Markdown or claim that its other statements were checked.
+                    from source_anchors import check_anchor
+                    for path in (
+                        "Web/backend/app/chathost/internal/core/stream_store.go",
+                        "CodingAgent/servers/forge-agent/orchestration/webv2/stream_bus.go",
+                        "CodingAgent/spec/errors.json",
+                        *(f"Web/backend/proto/{p}/{p}.proto" for p in ("points", "moderation", "inspiration")),
+                    ):
+                        name, rel = path.split("/", 1)
+                        if check_anchor(roots[name][0], rel, None, {}):
+                            failures.append(f"MISSING_VISIBLE_INPUT: {path}")
+                elif args.visible_contract or any(snapshots):
+                    raise ValueError("INCOMPATIBLE_CONTRACT_INPUT")
+                else:
+                    doc = _read(args.contracts or os.path.join(os.path.dirname(__file__), "../packs/cross-repo-contracts.md"))
+                    docs = {"cross-repo-contracts.md": doc}
+                    failures.extend(check_docs(docs, roots)[0])
+                    failures.extend(check_v4_anti_hallucination_gates(docs, []))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                failures.append("INVALID_SNAPSHOT_OR_CONTRACT_SCOPE")
     if not any((args.web and args.ca, args.baseline_ca and args.candidate_ca,
                 args.baseline_web and args.candidate_web)):
         failures.append("NOT_RUN: no applicable Craft pair provided")
-    if args.web and args.ca:
+    if args.web and args.ca and "INVALID_SNAPSHOT_OR_CONTRACT_SCOPE" not in failures:
         f_s, w_s = check_static_cross_repo(args.web, args.ca)
         failures.extend(f_s)
         warnings.extend(w_s)
@@ -249,6 +278,8 @@ def main(argv: list[str] | None = None) -> int:
         "failures": failures,
         "warnings": warnings,
     }
+    if args.visible_contract:
+        report["scope"] = "VISIBLE_PARITY_ONLY"
     if args.json_out:
         os.makedirs(os.path.dirname(os.path.abspath(args.json_out)), exist_ok=True)
         with open(args.json_out, "w", encoding="utf-8") as fh:

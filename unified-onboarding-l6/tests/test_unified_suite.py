@@ -604,10 +604,11 @@ def test_p0_6_stock_entry_uses_strict_on_all_three(tmp_path, monkeypatch):
 
     def checker(argv):
         assert "--strict-v4" in argv and "--check-doc-consistency" in argv
+        assert Path(argv[0]).parent == work / "visible"
         seen.append(Path(argv[0]).name)
         assert snapshot_quarantine.verify_blind_snapshot(Path(argv[1]))
         Path(argv[argv.index("--json-out") + 1]).write_text(json.dumps(
-            {"commit_sha": pins[seen[-1]], "error_list": [], "exit_code": 0,
+            {"scope": "VISIBLE_ONLY", "commit_sha": pins[seen[-1]], "error_list": [], "exit_code": 0,
              "coverage_status": "STATIC_ONLY", "unresolved_count": 0}))
         return 0
 
@@ -619,15 +620,15 @@ def test_p0_6_stock_entry_uses_strict_on_all_three(tmp_path, monkeypatch):
     monkeypatch.setattr(live, "stock_commit", pins.__getitem__)
     monkeypatch.setattr(live.verify_pack_v4, "main", checker)
     def cross(argv):
-        assert "--strict-v4" in argv
+        assert "--strict-v4" in argv and "--visible-contract" in argv
         assert Path(argv[argv.index("--web") + 1]) == work / "Web"
         assert Path(argv[argv.index("--ca") + 1]) == work / "CodingAgent"
         Path(argv[argv.index("--json-out") + 1]).write_text(json.dumps(
-            {"exit_code": 0, "failures_count": 0, "warnings_count": 0}))
+            {"scope": "VISIBLE_PARITY_ONLY", "exit_code": 0, "failures_count": 0, "warnings_count": 0}))
         return 0
 
     monkeypatch.setattr(live.verify_cross_repo_v4, "main", cross)
-    monkeypatch.setattr(live, "resolution", lambda trees: {k: {"status": "PASS"} for k in trees})
+    monkeypatch.setattr(live, "resolution", lambda trees, packs: {k: {"status": "PASS"} for k in trees})
     rep = live.stock(roots, work, None, None)
     assert set(seen) == {"CodingAgent", "Web", "cockpit"}
     assert rep["cross_repo"]["status"] == "PASS"

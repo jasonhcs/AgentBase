@@ -21,6 +21,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 from pack_ledger import VERSION, save_index, write_ledger, test_links, sha
 from python_surface import analyze_python, is_test
+from blind_pack import blind_metadata, check_pack, seal_pack
 from snapshot_quarantine import DEFAULT_NOISE_DIRS, _parse_workspace_yaml, is_secret_name, matches_any_glob  # noqa: E402
 
 
@@ -29,6 +30,9 @@ def now_iso() -> str:
 
 
 def git(repo: str, *args: str) -> str:
+    # Never discover an enclosing checkout above an exported source tree.
+    if not (Path(repo) / ".git").exists():
+        raise ValueError("NOT_A_CHECKOUT")
     return subprocess.check_output(["git", "-C", repo, *args], text=True, errors="replace", stderr=subprocess.DEVNULL)
 
 
@@ -45,7 +49,7 @@ def resolve_repo_sha(repo: str) -> tuple[str, str]:
     except Exception:
         pass
     snap_meta = os.path.join(repo, ".agentbase-snapshot.json")
-    if os.path.isfile(snap_meta):
+    if os.path.isfile(snap_meta) and not os.path.islink(snap_meta):
         try:
             meta = json.loads(read_text(snap_meta))
             src_sha = meta.get("source_commit_sha") or git_sha
@@ -103,6 +107,9 @@ def save_json(out_dir: str, name: str, data: dict[str, Any], *, compact: bool = 
     return sz
 
 
+_tool_dir = tempfile.TemporaryDirectory(prefix="l6-ast-")
+
+
 def get_go_ast_binary() -> str | None:
     if not shutil.which("go"):
         return None
@@ -110,9 +117,13 @@ def get_go_ast_binary() -> str | None:
     if not os.path.isfile(go_src):
         return None
     src_hash = hashlib.sha256(Path(go_src).read_bytes()).hexdigest()[:12]
-    bin_path = os.path.join(tempfile.gettempdir(), f"agentbase_go_ast_semantic_{src_hash}")
+    bin_path = os.path.join(_tool_dir.name, f"agentbase_go_ast_semantic_{src_hash}")
     if not os.path.isfile(bin_path):
-        res = subprocess.run(["go", "build", "-o", bin_path, go_src], capture_output=True, text=True)
+        env = dict(os.environ, GOWORK="off", GOFLAGS="", GOENV="off", GOPROXY="off",
+                   GOTOOLCHAIN="local", GOCACHE=os.path.join(_tool_dir.name, "build"),
+                   GOMODCACHE=os.path.join(_tool_dir.name, "modules"), CGO_ENABLED="0")
+        res = subprocess.run(["go", "build", "-o", bin_path, go_src], cwd=_tool_dir.name,
+                             env=env, capture_output=True, text=True)
         if res.returncode != 0:
             return None
     return bin_path
@@ -146,7 +157,7 @@ def list_clean_files(repo: str, manifest_path: str | None = None, repo_label: st
 
     kept: list[str] = []
     for rel in raw_files:
-        if rel == ".agentbase-snapshot.json":
+        if rel in (".agentbase-snapshot.json", "leakage_audit.json"):
             continue
         parts = rel.split("/")
         if (any(p in DEFAULT_NOISE_DIRS or p in ("out", ".output", ".nuxt", ".cache", ".tox",
@@ -450,17 +461,26 @@ def build_hotspots(repo: str, sha: str, window: int) -> dict[str, Any]:
     }
 
 
-def _go_list_module(mod_dir: str) -> list[dict[str, Any]]:
-    try:
-        out = subprocess.check_output(
-            ["go", "list", "-e", "-mod=readonly", "-json", "./..."],
-            cwd=mod_dir,
-            text=True,
-            stderr=subprocess.DEVNULL,
-            timeout=60,
-        )
-    except Exception:
-        return []
+def _go_list_module(mod_dir: str, blind_root=None) -> list[dict[str, Any]]:
+    args = ["list", "-e", "-mod=readonly", "-json", "./..."]
+    if blind_root:
+        # Never consult host module replacements, parent go.work, or shared
+        # dependency caches when mapping a blind snapshot.
+        from l6_native import isolated_command, offline_go
+        with tempfile.TemporaryDirectory() as outdir, tempfile.TemporaryDirectory() as empty:
+            go, bindings, env = offline_go(Path(empty))
+            cwd = Path("/work") / Path(mod_dir).relative_to(blind_root)
+            rc, data, _ = isolated_command(Path(blind_root), Path(outdir), [go, *args], 60,
+                                           cwd=str(cwd), bindings=bindings, env=env)
+            if rc or not data:
+                raise ValueError("BLIND_GO_LIST_UNAVAILABLE")
+            out = data.decode()
+    else:
+        try:
+            out = subprocess.check_output(["go", *args], cwd=mod_dir, text=True,
+                                          stderr=subprocess.DEVNULL, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return []
     dec = json.JSONDecoder()
     idx, pkgs = 0, []
     while idx < len(out):
@@ -480,6 +500,7 @@ def build_dep_and_test_maps(
     files: list[str],
     go_mods: dict[str, dict[str, Any]],
     poly_info: dict[str, Any],
+    *, blind=False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     dep_modules: dict[str, Any] = {}
     test_modules: dict[str, Any] = {}
@@ -490,7 +511,7 @@ def build_dep_and_test_maps(
             continue
         mod_rel_dir = os.path.dirname(gm_rel) or "."
         mod_abs = os.path.join(repo, mod_rel_dir)
-        pkgs = _go_list_module(mod_abs)
+        pkgs = _go_list_module(mod_abs, repo if blind else None)
         pfx = mod_path + "/"
         fan_in: collections.Counter[str] = collections.Counter()
         fan_out: collections.Counter[str] = collections.Counter()
@@ -723,7 +744,7 @@ def build_explicit_truths_and_digest(
         md.append("")
 
     if guard_tests:
-        md.append("## 4. 架构与契约守卫单测清单（附 `_test.go` 扫描范围标注）")
+        md.append("## 4. 架构与契约守卫单测清单（附 Go 测试文件扫描范围）")
         for g in guard_tests[:20]:
             scope_tag = "跳过测试文件" if g["skips_test_files"] else "含测试或全文件"
             t_str = ", ".join(f"`{t}`" for t in g["tests"][:5])
@@ -808,6 +829,19 @@ def main(argv: list[str] | None = None) -> int:
     repo_abs = os.path.abspath(args.repo)
     pack_abs = os.path.abspath(args.pack_dir)
     out_dir = os.path.join(pack_abs, "generated")
+    try:
+        blind = blind_metadata(repo_abs)
+        if blind:
+            target = Path(pack_abs)
+            if (target.exists() or target.is_symlink() or target.resolve().is_relative_to(Path(repo_abs).resolve())
+                    or args.index_only or args.runtime_routes or args.manifest or args.label):
+                raise ValueError("FRESH_BLIND_PACK_REQUIRED")
+            target.mkdir(parents=True, mode=0o700)
+        elif Path(pack_abs, "snapshot-binding.json").exists():
+            check_pack(repo_abs, pack_abs)
+    except (OSError, TypeError, KeyError, ValueError, AttributeError):
+        print("INVALID_BLIND_INPUT: use the audited snapshot and a new output directory", file=sys.stderr)
+        return 1
     os.makedirs(out_dir, exist_ok=True)
     _, logical_sha = resolve_repo_sha(repo_abs)
 
@@ -826,7 +860,7 @@ def main(argv: list[str] | None = None) -> int:
     poly_info = analyze_ts_js_and_python(repo_abs, files)
     sinks = extract_persistence_sinks(repo_abs, files)
 
-    dgrp, tmap = build_dep_and_test_maps(repo_abs, logical_sha, rmap, files, go_mods, poly_info)
+    dgrp, tmap = build_dep_and_test_maps(repo_abs, logical_sha, rmap, files, go_mods, poly_info, blind=bool(blind))
     denom = build_surface_denominator(logical_sha, go_sem, poly_info, sinks)
     py = poly_info["python"]
     links = test_links(go_sem, py)
@@ -904,7 +938,7 @@ def main(argv: list[str] | None = None) -> int:
     if not os.path.isfile(agents_p):
         counts = denom["denominator_counts"]
         scaffold = [
-            f"# {os.path.basename(pack_abs)} · V4 可验证工程知识包导航",
+            "# V4 可验证工程知识包导航",
             "",
             f"> `last_verified_commit`: `{logical_sha}` · 先独立封存无题卷，随后按需查本页、`generated/index.json` 和相关文档。 **必经套件命令 resolve_context.py 或 `read_file` 1 跳回源核实锚点代码**。",
             "> **防外推红线**：文档未明文写出内部条件或返回语义处，严禁凭函数名或 `Test*` 名称反推，须回源或标注 `UNVERIFIED`。",
@@ -926,6 +960,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  scaffolded AGENTS.md ({len(scaffold)} lines)")
 
     save_index(pack_abs, build_reverse_index(pack_abs, logical_sha), dump_compact_one_line_entries)
+    if blind:
+        seal_pack(repo_abs, pack_abs, blind)
     print("Static candidates:", denom["coverage_status"], "unresolved:", denom["unresolved_count"])
     return int(args.require_resolved and denom["coverage_status"] == "BLOCKED")
 

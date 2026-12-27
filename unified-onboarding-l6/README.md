@@ -53,26 +53,25 @@ unified-onboarding-l6/
 
 ## 快速上手
 
-### 1. 对全新陌生工程执行冷启动深度理解与自验证
+### 1. 先封存无题独立卷，再从隔离快照抽取可见材料
 
 ```bash
 # Step 1: 导出零密钥、防覆盖隔离快照
 python3 scripts/snapshot_quarantine.py --blind-eval --repo "$SRC" --commit "$FULL_SHA" --dest "$SNAP"
 
 # Step 2: 抽取表面分母、模块依赖环（Tarjan SCC）、测试映射与显性真值摘要
+# PACK 必须是快照之外的全新路径。存量包只供受信侧离线维护。
 python3 scripts/extract_v4.py "$SNAP" "$PACK" --write-digest-md
 
-# Step 3: 按 references/wave2-four-column-protocol.md 补充四栏核心文档后重建索引并过严苛门禁
-python3 scripts/extract_v4.py "$SNAP" "$PACK" --index-only
+# Step 3: 核对新目录中的可见分片与导航，四栏卷独立交接
 python3 scripts/verify_pack_v4.py "$PACK" "$SNAP" --check-single-read-index --check-doc-consistency --strict-v4
 
 ```
 
-### 2. 对存量或已接入工程回源和验收
+### 2. 从盲树自身回源
 
 ```bash
-python3 scripts/resolve_context.py --repo "$CA" --pack packs/CodingAgent --query "Wrap WithCause ErrResourceNotFound"
-python3 scripts/verify_cross_repo_v4.py --web "$WEB" --ca "$CA" --strict-v4
+python3 scripts/resolve_context.py --repo "$SNAP" --pack "$PACK" --query "$SYMBOL"
 ```
 
 [预检与引擎接口](references/preflight.md)列明分母、预测、首稿、独立双轨及保管记录的交接状态。正式运行须另获授权。禁止共享依赖或合并测试目录。

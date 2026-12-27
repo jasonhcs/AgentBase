@@ -17,6 +17,7 @@ from extract_v4 import list_clean_files, resolve_repo_sha, run_go_ast_semantic
 from pack_ledger import load_index, qualified, read_ledger, test_links
 from python_surface import analyze_python
 from source_anchors import anchors, check_anchor
+from blind_pack import check_pack
 
 
 def _read(path: str) -> str:
@@ -66,6 +67,11 @@ def resolve_two_stage_context(
               "stage2_live_source_hops": hops, "unresolved_anchors": unresolved,
               "ambiguous_symbols": ambiguous, "complete": False,
               "stage2_live_source_hops_count": 0, "stage1_pack_reads_count": 0}
+    try:
+        check_pack(root, pack)
+    except (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError):
+        unresolved.append({"reason": "invalid_snapshot_or_pack_binding"})
+        return result
     try:
         if (gen / "index.json").exists():
             index = load_index(gen, commit)

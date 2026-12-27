@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -22,7 +23,9 @@ import tarfile
 import tempfile
 import xml.etree.ElementTree as ET
 
+import extract_v4
 import l6_verify_engine as engine
+from pack_ledger import read_ledger
 from l6_native import digest, isolated_command, offline_go, require, run_case
 import resolve_context
 import snapshot_quarantine as snapshot
@@ -42,7 +45,7 @@ def synthetic_controls(tmp):
     before = _control_sources()
     report = tmp / "controls.xml"
     run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                          "tests/test_blind_snapshot.py", "tests/test_unified_suite.py",
+                          "tests/test_blind_snapshot.py", "tests/test_blind_pack.py", "tests/test_unified_suite.py",
                           "-k", "blind_snapshot or blind_link or p0_ or target_crash or go_json",
                           "--junitxml", str(report)], cwd=ROOT, capture_output=True)
     output_hash = digest(run.stdout + run.stderr)
@@ -70,34 +73,42 @@ def synthetic_controls(tmp):
 
 
 def stock_commit(name):
-    data = ROOT / "packs" / name / "generated" / "repo-map.json"
-    pin = json.loads(data.read_bytes())["commit_sha"]
-    require(re.fullmatch("[a-f0-9]{40}", pin), "MISSING_PACK_PIN")
-    return pin
+    # Regression inputs are fixed by the evaluator, independent of archived indexes.
+    return {"Web": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+            "CodingAgent": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+            "cockpit": "3eb88c8321969dae9bf30213801b8a3080f6995b"}[name]
 
 
 def strict_pack(name, repo, tmp, *, static_only=False):
-    pack = ROOT / "packs" / name
+    pack = ROOT / "packs" / name if static_only else tmp / "visible" / name
+    if not static_only:
+        with contextlib.redirect_stdout(io.StringIO()):
+            require(extract_v4.main([str(repo), str(pack), "--write-digest-md"]) == 0,
+                    "BLIND_EXTRACTION_FAILED")
     report = tmp / (name + ".json")
     args = [str(pack), str(repo), "--check-single-read-index", "--check-doc-consistency",
             "--strict-v4", "--json-out", str(report)]
-    if name != "cockpit":
+    if static_only and name != "cockpit":
         args.extend(["--manifest", str(ROOT / "references/workspace-craft.yaml"), "--label", name])
     with contextlib.redirect_stdout(io.StringIO()):
         rc = verify_pack_v4.main(args)
     result = json.loads(report.read_bytes())
     require(result["commit_sha"] == stock_commit(name), "PACK_VERSION_MISMATCH")
     if not static_only:
-        require(result["commit_sha"] == snapshot.verify_blind_snapshot(repo)["source_commit_sha"],
+        require(result.get("scope") == "VISIBLE_ONLY" and
+                result["commit_sha"] == snapshot.verify_blind_snapshot(repo)["source_commit_sha"],
                 "PACK_VERSION_MISMATCH")
-    return dict(status="PASS" if rc == result["exit_code"] == 0 and not result["error_list"] else "FAIL",
+    return dict(scope="MAINTENANCE" if static_only else "VISIBLE_ONLY",
+                status="PASS" if rc == result["exit_code"] == 0 and not result["error_list"] else "FAIL",
                 exit_code=rc, error_count=len(result["error_list"]), report_sha256=digest(report.read_bytes()),
                 coverage_status=result["coverage_status"], unresolved_count=result["unresolved_count"])
 
 
-def strict_cross(web, ca, tmp):
+def strict_cross(web, ca, tmp, *, visible=False):
     report = tmp / "cross-repo.json"
     args = ["--strict-v4", "--web", str(web), "--ca", str(ca), "--json-out", str(report)]
+    if visible:
+        args.append("--visible-contract")
     try:
         with contextlib.redirect_stdout(io.StringIO()):
             rc = verify_cross_repo_v4.main(args)
@@ -105,7 +116,10 @@ def strict_cross(web, ca, tmp):
         # An older cross-repository checker cannot satisfy the strict contract.
         return dict(status="INVALID", reason="STRICT_CROSS_REPO_UNAVAILABLE", exit_code=exc.code)
     result = json.loads(report.read_bytes())
-    return dict(status="PASS" if rc == result["exit_code"] == 0 and result["failures_count"] == 0 else "FAIL",
+    if visible:
+        require(result.get("scope") == "VISIBLE_PARITY_ONLY", "WRONG_CROSS_REPO_SCOPE")
+    return dict(scope="VISIBLE_PARITY_ONLY" if visible else "MAINTENANCE",
+                status="PASS" if rc == result["exit_code"] == 0 and result["failures_count"] == 0 else "FAIL",
                 exit_code=rc, errors=result["failures_count"], warnings=result["warnings_count"],
                 report_sha256=digest(report.read_bytes()))
 
@@ -565,7 +579,7 @@ def check_observations(public, go):
     return True
 
 
-def resolution(trees):
+def resolution(trees, packs):
     results = {}
     for key, name, query, expected in (
         ("CodingAgent", "CodingAgent", "Wrap WithCause ErrResourceNotFound",
@@ -577,7 +591,7 @@ def resolution(trees):
         if name not in trees:
             results[key] = {"status": "NOT_RUN"}
             continue
-        found = resolve_context.resolve_two_stage_context(str(trees[name]), str(ROOT / "packs" / name), query)
+        found = resolve_context.resolve_two_stage_context(str(trees[name]), str(packs / name), query)
         symbols = {r["symbol"]: r["range"] for r in found["stage2_live_source_hops"]}
         ok = (found["complete"] and not found["unresolved_anchors"] and
               found["commit_sha"] == stock_commit(name) and expected.items() <= symbols.items())
@@ -594,55 +608,50 @@ def resolution(trees):
 NAMES = ("Web", "CodingAgent", "cockpit")
 
 
-def static_checks(root, tmp):
-    """Public source copies only. No code from these paths enters the native runners."""
+def verify_static_copy(source, repo, name, *, required=()):
+    """Check every supplied file against Git objects, without checking out or executing the original."""
+    require(source.is_dir() and not source.is_symlink(), "MISSING_MAINTENANCE_COPY")
+    pin = stock_commit(name)
+    entries = subprocess.check_output(["git", "--no-replace-objects", "-C", str(repo),
+                                       "ls-tree", "-rz", pin])
+    blobs = {}
+    for line in entries.split(b"\0"):
+        if not line:
+            continue
+        data, file = line.split(b"\t", 1)
+        mode, kind, oid = data.split()
+        if mode.startswith(b"100") and kind == b"blob":
+            blobs[file.decode()] = oid.decode()
+    inventory = snapshot.file_inventory(source)
+    require(set(required) <= inventory.keys(), "MISSING_MAINTENANCE_FILE")
+    for rel in inventory:
+        if rel == ".agentbase-snapshot.json":
+            continue
+        data = (source / rel).read_bytes()
+        actual = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+        require(blobs.get(rel) == actual, "MAINTENANCE_COPY_DRIFT")
+
+
+def static_checks(root, tmp, originals):
+    """Trusted source copies only. Never pass their packs to a blind lookup or native runner."""
     tmp.mkdir()
     trees = {name: root / name for name in NAMES}
+    for name, tree in trees.items():
+        generated = ROOT / "packs" / name / "generated"
+        summary = json.loads((generated / "surface-denominator.json").read_bytes())
+        admitted = read_ledger(generated, "inventory", stock_commit(name), summary["ledger"],
+                               select={"admitted_files"})["admitted_files"]
+        verify_static_copy(tree, originals / name, name, required=admitted)
     packs = {name: strict_pack(name, tree, tmp, static_only=True) for name, tree in trees.items()}
     cross = strict_cross(trees["Web"], trees["CodingAgent"], tmp)
-    lookups = resolution(trees)
-    ok = all(item["status"] == "PASS" for item in (*packs.values(), cross, *lookups.values()))
-    return dict(scope="STATIC_ONLY", packs=packs, cross_repo=cross, resolution=lookups,
-                status="PASS" if ok else "FAIL")
+    ok = all(item["status"] == "PASS" for item in (*packs.values(), cross))
+    return dict(scope="MAINTENANCE", packs=packs, cross_repo=cross, status="PASS" if ok else "FAIL")
 
 
-def go_fixture(root, tmp):
-    """An independent historical package exercise with a fixed, narrow scope.
-
-    Never use its partial architecture scan or its tree to attest a full pack.
-    """
-    repo = root / "CodingAgent"
-    commit = stock_commit("CodingAgent")
-    scope = {"spec/errors.json", "servers/forge-agent/go.mod", "servers/forge-agent/go.sum",
-             "servers/forge-agent/infra/errorcode", "servers/forge-agent/quality",
-             "servers/forge-agent/domain/constants"}
-    excluded = []
-
-    def visit(prefix):
-        paths = subprocess.check_output(["git", "--no-replace-objects", "-C", str(repo),
-                                         "ls-tree", "-z", "--name-only", commit + ":" + prefix])
-        for item in paths.split(b"\0"):
-            if not item:
-                continue
-            path = prefix + item.decode()
-            if path in scope:
-                continue
-            if any(key.startswith(path + "/") for key in scope):
-                visit(path + "/")
-            else:
-                excluded.append(path)
-
-    visit("")
-    tree = tmp / "public-errorcode"
-    snapshot.create_quarantined_snapshot(repo, tree, commit=commit, extra_excludes=excluded, blind_eval=True,
-                                          manifest_path=ROOT / "references/workspace-craft.yaml",
-                                          repo_label="CodingAgent")
-    return tree
-
-
-def stock(root, tmp, archive, pin, *, public_go_fixture=False):
+def stock(root, tmp, archive, pin):
     trees = {}
-    result = {"packs": {}, "resolution": {}}
+    result = {"scope": "VISIBLE_ONLY", "full_pack_coverage": "NOT_ATTESTED", "packs": {}, "resolution": {},
+              "legacy_pack_on_blind_snapshot": "UNAVAILABLE"}
     for name in NAMES:
         tree = tmp / name
         policy = ROOT / "references/workspace-craft.yaml" if name != "cockpit" else None
@@ -654,9 +663,9 @@ def stock(root, tmp, archive, pin, *, public_go_fixture=False):
         except Exception as exc:
             result["packs"][name] = dict(status="INVALID", reason=engine._error(exc),
                                          audit=getattr(exc, "audit", {}), strict_v4={"status": "NOT_RUN"})
-    result["cross_repo"] = (strict_cross(trees["Web"], trees["CodingAgent"], tmp)
+    result["cross_repo"] = (strict_cross(trees["Web"], trees["CodingAgent"], tmp, visible=True)
                             if {"Web", "CodingAgent"} <= trees.keys() else {"status": "NOT_RUN"})
-    result["resolution"] = resolution(trees)
+    result["resolution"] = resolution(trees, tmp / "visible")
     passed = all(r["status"] == "PASS" for r in result["resolution"].values()) and (
         result["cross_repo"]["status"] == "PASS") and all(
         p["strict_v4"]["status"] == "PASS" for p in result["packs"].values())
@@ -674,9 +683,6 @@ def stock(root, tmp, archive, pin, *, public_go_fixture=False):
         work = tmp / (name + "_examples")
         work.mkdir()
         try:
-            if name == "CodingAgent" and public_go_fixture and not source:
-                result["go_scope"] = "PACKAGE_FIXTURE_ONLY"
-                source = go_fixture(root, tmp)
             if not source:
                 result[name] = dict(status="NOT_RUN", reason="NO_BLIND_SNAPSHOT")
                 continue
@@ -699,16 +705,14 @@ def main(argv=None):
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--stock-root", type=Path)
     parser.add_argument("--public-static-root", type=Path,
-                        help="Separate pinned source copies for static integrity and lookup only")
-    parser.add_argument("--public-go-fixture", action="store_true",
-                        help="Also allow a separate public errorcode package exercise if full stock is rejected")
+                        help="Separate pinned source copies for offline maintenance strict checks only")
     parser.add_argument("--offline-bundle", type=Path)
     parser.add_argument("--bundle-sha256")
     args = parser.parse_args(argv)
     if args.offline_bundle and not (args.stock_root and args.bundle_sha256):
         parser.error("An offline bundle requires --stock-root and --bundle-sha256")
-    if args.public_go_fixture and not args.offline_bundle:
-        parser.error("The public package replay requires the pinned offline bundle")
+    if args.public_static_root and not args.stock_root:
+        parser.error("Verifying static input pins requires --stock-root")
     rep = dict(scope="TOOL_SELF_CHECK_ONLY", agent_performance="NOT_MEASURED",
                pilot="NOT_RUN", stock="NOT_RUN")
     with tempfile.TemporaryDirectory() as work:
@@ -717,15 +721,14 @@ def main(argv=None):
         passed = rep["controls"]["status"] == "PASS"
         if args.public_static_root:
             try:
-                rep["public_static"] = static_checks(args.public_static_root, tmp / "static")
+                rep["public_static"] = static_checks(args.public_static_root, tmp / "static", args.stock_root)
                 passed = passed and rep["public_static"]["status"] == "PASS"
             except Exception as exc:
                 rep["public_static"] = dict(status="INVALID", reason=engine._error(exc))
                 passed = False
         if args.stock_root:
             try:
-                rep["stock"] = stock(args.stock_root, tmp, args.offline_bundle, args.bundle_sha256,
-                                     public_go_fixture=args.public_go_fixture)
+                rep["stock"] = stock(args.stock_root, tmp, args.offline_bundle, args.bundle_sha256)
                 passed = passed and rep["stock"]["status"] == "PASS"
             except Exception as exc:
                 rep["stock"] = dict(status="INVALID", reason=engine._error(exc))

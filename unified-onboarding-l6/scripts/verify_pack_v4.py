@@ -30,6 +30,7 @@ sys.path.insert(0, SCRIPT_DIR)
 from extract_v4 import resolve_repo_sha, run_go_ast_semantic  # noqa: E402
 from pack_ledger import load_index, read_ledger
 from source_anchors import check_docs
+from blind_pack import check_pack
 from snapshot_quarantine import _parse_workspace_yaml  # noqa: E402
 
 TIER1_2 = {
@@ -238,6 +239,20 @@ def main(argv: list[str] | None = None) -> int:
     gen = os.path.join(pack, "generated")
     _, logical_sha = resolve_repo_sha(repo)
     valid_shas = {logical_sha}
+    try:
+        blind = check_pack(repo, pack)
+        if blind and (args.prev_snapshot or args.allowlist_drops or args.manifest):
+            raise ValueError("EXTERNAL_BLIND_INPUT")
+    except (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError):
+        reason = "INVALID_BLIND_SNAPSHOT_OR_PACK_BINDING"
+        if args.json_out:
+            out = Path(args.json_out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(dict(commit_sha=logical_sha, exit_code=1, errors=1,
+                error_list=[reason], strict_v4_requested=args.strict_v4, require_resolved=args.require_resolved,
+                coverage_status="NOT_CHECKED", unresolved_count=None)))
+        print(reason)
+        return 1
 
     md_files = sorted(glob.glob(os.path.join(pack, "**/*.md"), recursive=True))
     all_md = {os.path.relpath(p, pack).replace(os.sep, "/"): _read_text(p) for p in md_files}
@@ -380,6 +395,7 @@ def main(argv: list[str] | None = None) -> int:
     exit_code = 1 if errors else 0
     summary = {
         "verifier_version": "v4.1",
+        "scope": "VISIBLE_ONLY" if blind else "MAINTENANCE",
         "strict_v4_requested": args.strict_v4,
         "require_resolved": args.require_resolved,
         "coverage_status": surface_status,

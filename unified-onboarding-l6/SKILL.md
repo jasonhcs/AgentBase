@@ -27,14 +27,14 @@ description: >-
 python3 scripts/snapshot_quarantine.py --blind-eval --repo "$SRC" --commit "$FULL_SHA" --dest "$SNAP"
 
 # 2. Wave 1 编译器级多语言抽取（生成 repo-map / surface-denominator / dep-graph / test-map / explicit-truths / index）
+# PACK 必须是快照之外的全新路径。存量包只供受信侧离线维护。
 python3 scripts/extract_v4.py "$SNAP" "$PACK" --write-digest-md
 
-# 3. Wave 2 按 references/wave2-four-column-protocol.md 汇编四栏文档后，重建索引并跑 V4 静态防漂移门禁
-python3 scripts/extract_v4.py "$SNAP" "$PACK" --index-only
+# 3. 仅核可见分片与导航，新包只读，四栏记录分开保管
 python3 scripts/verify_pack_v4.py "$PACK" "$SNAP" --check-single-read-index --check-doc-consistency --strict-v4
 
 # 4. 按已登记符号回源
-python3 scripts/resolve_context.py --repo "$SRC" --pack "$PACK" --query "$SYMBOL"
+python3 scripts/resolve_context.py --repo "$SNAP" --pack "$PACK" --query "$SYMBOL"
 ```
 
 预测冻结、分离双轨的命令及实跑状态见[预检与引擎接口](references/preflight.md)。必须独立封存业务分母，禁用合并测试目录。

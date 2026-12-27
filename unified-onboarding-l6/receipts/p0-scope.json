@@ -1,0 +1,115 @@
+{
+  "scope": "TOOL_PREFLIGHT_ONLY",
+  "source_revision": "cc463b8c96789eb1f87fe362ab6aced723ba88c1",
+  "snapshot_tool_sha256": "7fb9e67f9bd82ab50f7770f2e131530bc05ffa19a2d39d886689a10d7b70f2b1",
+  "blind_exports": {
+    "Web": {
+      "commit": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+      "paths": 6229,
+      "byte_matches_per_export": 6229,
+      "exports": 2,
+      "source_path_oid_digest": "71f128e6b8c3c8d127f4d9269b220ae1913878238a30ef2fff050f3e05a28d33",
+      "excluded_counts": {
+        "evaluation_material": 3,
+        "exclude_globs": 0,
+        "internal_symlinks": 0,
+        "noise_dirs": 63,
+        "quarantined_docs": 33,
+        "secret_files": 4,
+        "stripped_agent_docs": 60
+      },
+      "retained": {
+        "go_native_test": 16,
+        "go_import_reference": 10,
+        "go_package_reference": 6,
+        "go_tested_declaration": 1
+      },
+      "tree_sha256": "c81d25aa974f8b38a55ba43b58288821e95690893b8814110de4e944a2238817",
+      "snapshot_id": "27ef488b4d2c23326135d63b9590c91e42373f1379d8d5b44b21727a71b25985",
+      "audit_sha256": "6be673cfda39b9e1c1c906634c4c11d27f6580d9fccf45c9e9fdf9ddbee38594",
+      "original_rejections_matched": 33
+    },
+    "CodingAgent": {
+      "commit": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+      "paths": 2222,
+      "byte_matches_per_export": 2222,
+      "exports": 2,
+      "source_path_oid_digest": "13ce2511ba7ec61919b1a5f6886c6415ec7b2461b8d36d89009c3317f9fcdd73",
+      "excluded_counts": {
+        "evaluation_material": 31,
+        "exclude_globs": 9,
+        "internal_symlinks": 0,
+        "noise_dirs": 4,
+        "quarantined_docs": 1,
+        "secret_files": 7,
+        "stripped_agent_docs": 73
+      },
+      "retained": {
+        "go_native_test": 6,
+        "go_import_reference": 7,
+        "ts_import_reference": 3,
+        "go_package_reference": 4,
+        "ts_native_test": 2,
+        "ts_entry_point": 2
+      },
+      "tree_sha256": "50355b37f3fa23b577f483a3034a5d8a7477d30c4937fb74e8bec667a9d2e73e",
+      "snapshot_id": "278b8e97112dc6ce8d9c690721b7c68cd9c438748b4c63c1733df606e06915af",
+      "audit_sha256": "401f3886e8e637713bd1cb6cf72bfea35f94e48d0dd6c3cde478f756ef1e0673",
+      "original_rejections_matched": 24
+    }
+  },
+  "first_combined_check_exit": 1,
+  "maintenance_pack_on_blind_source": {
+    "Web": {
+      "full_source_exit": 0,
+      "blind_exit": 1,
+      "anchors": 30,
+      "unique_paths": 17,
+      "repeated": 13,
+      "kind": {
+        "agents": 19,
+        "cursor": 11
+      },
+      "policy": {
+        "stripped_agent_docs": 30
+      }
+    },
+    "CodingAgent": {
+      "full_source_exit": 0,
+      "blind_exit": 1,
+      "anchors": 17,
+      "unique_paths": 12,
+      "repeated": 5,
+      "kind": {
+        "cursor": 5,
+        "archived_tools": 4,
+        "vendor": 1,
+        "agents": 7
+      },
+      "policy": {
+        "stripped_agent_docs": 12,
+        "exclude_globs": 4,
+        "noise_dirs": 1
+      }
+    },
+    "cross": {
+      "full_source_exit": 0,
+      "blind_exit": 1,
+      "anchors": 2,
+      "unique_paths": 2,
+      "repeated": 2,
+      "kind": {
+        "agents": 2
+      },
+      "policy": {
+        "stripped_agent_docs": 2
+      }
+    }
+  },
+  "reference_errors": 49,
+  "distinct_paths": 29,
+  "repeated_paths": 20,
+  "denominator_action": "RETAIN_ALL",
+  "full_pack_on_blind_source": "UNAVAILABLE",
+  "pilot": "NOT_RUN"
+}

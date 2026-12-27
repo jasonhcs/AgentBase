@@ -1,8 +1,8 @@
 # P0 工具预检与复算
 
-本阶段只检查工具与静态材料。旧工程是公开回归样本，不能作为未见任务证据。历史回执不替代当前执行。以下命令在套件根目录执行，`WEB`、`CA`、`COCKPIT` 分别指向隔离的指定提交副本，生成物写入专用目录。先独立封存无题卷。随后完整组按[四栏协议](wave2-four-column-protocol.md)从零编目，不得将存量知识包或本页分发给受测者。
+本阶段只检查工具与静态材料。旧工程是公开回归样本，不能作为未见任务证据。历史回执不替代当前执行。以下命令在套件根目录执行，`WEB`、`CA`、`COCKPIT` 分别指向受信维护侧的指定提交副本，生成物写入专用目录。先独立封存无题卷。随后完整组按[四栏协议](wave2-four-column-protocol.md)从零编目，不得将存量知识包或本页分发给受测者。
 
-## 机器清单
+## 机器清单与受信侧维护
 
 `generated/*.json` 是不超过 40 KiB 的导航摘要。`index.json` 目标不超过 24 KiB，完整倒排表在 `postings/manifest.json`，包括低频符号。`inventory/manifest.json` 包含提交、配置、类型计数和分片摘要。每个 `*.jsonl.gz` 保存带内容身份的记录。`id` 是按类型名与完整 JSON 值计算的 SHA-256，保留重复出现的记录。完整性核查由导航指针的摘要、提交、分片 SHA-256、数量、逐行身份共同约束。外部需另锁提交、快照树和配置，不可信输入不能自签。
 
@@ -11,13 +11,10 @@ python3 scripts/extract_v4.py "$SRC" "$PACK" --write-digest-md
 python3 scripts/extract_v4.py "$SRC" "$PACK" --index-only
 python3 scripts/verify_pack_v4.py "$PACK" "$SRC" --strict-v4 --check-single-read-index --check-doc-consistency
 python3 scripts/verify_pack_v4.py "$PACK" "$SRC" --strict-v4 --require-resolved
-python3 scripts/resolve_context.py --repo "$CA" --pack packs/CodingAgent --query "Wrap WithCause ErrResourceNotFound"
-python3 scripts/resolve_context.py --repo "$WEB" --pack packs/Web --query "ActiveRunReaper StreamStore run:active"
-python3 scripts/resolve_context.py --repo "$WEB" --pack packs/Web --query FinalizeRun
 python3 scripts/verify_cross_repo_v4.py --web "$WEB" --ca "$CA" --strict-v4
 ```
 
-对 Web 和 CodingAgent 抽取与校验需加 `--manifest references/workspace-craft.yaml --label Web` 或 `--label CodingAgent`。跨仓工具仅适配这对仓库。其他目标须记录不适用依据，适用但缺适配器按未跑处理。跨仓静态检查不等同部署兼容实测。
+此处 SRC、PACK 是普通维护副本和维护包。仅在受信侧按此方式重建索引。维护侧对 Web 和 CodingAgent 抽取与校验需加 `--manifest references/workspace-craft.yaml --label Web` 或 `--label CodingAgent`。跨仓工具仅适配这对仓库。其他目标须记录不适用依据，适用但缺适配器按未跑处理。跨仓静态检查不等同部署兼容实测。
 
 `--strict-v4` 查文档和分片完整性，允许准确记录缺口的包通过格式检查。`--require-resolved` 额外阻断未解析候选，适用于抽取与校验。Web、CodingAgent 预期因此退出 1。没有未解析时报 `STATIC_ONLY`，不代表业务分母完整。动态 Django 注册可以额外传 `--runtime-routes FILE` 比对独立运行方导出的非空 `{commit_sha,routes:[{path,handler}]}`。路径和限定处理器按多重集合比较，差异在 `missing_routes`、`extra_routes`。即使集合一致，动态未解析项仍需独立证据。此处没有启动运行服务。
 
@@ -31,6 +28,28 @@ PYTHONPATH=scripts python3 -c 'from pack_ledger import read_ledger; import json;
 - Python 以 AST 记录导入、注册、嵌套 include、权限、模型、写调用、配置、信号、插件、任务、入队及外部调用候选。别名、命名空间冲突、继承和运行时副作用仍须回源。未执行被分析模块。TS/JS 仅提供静态线索，语义图、增量函数体指纹、跨仓适配与跨工具注入留待后续。
 - 检索按限定名、精确名、词边界、子串优先。`stage2_live_source_hops` 给出完整定义与直接调用候选。`unresolved_anchors`、`ambiguous_symbols` 和候选显示上限必须检查。`test_links` 是同包调用名或 Python 导入调用候选，`assertion_lines` 指向该用例内断言。必须人工读条件、断言、实际分支和未覆盖缺口，不能由调用命中推导测试有效。
 - 历史热点、原生测试计数和原有运行报告沿用原归档。新静态抽取使用不含凭据、二进制媒体及未展开子模块的独立源码副本。文件统计仅描述该输入，不能与历次不同过滤配置直接相减。文档提交头表示源码路径与锚点复核版本，不担保历史产品意图、实跑状态或行号之外的所有断言。
+
+## 可见材料的独立检查
+
+由受信方先在导出时应用策略，禁止把上述维护输入、旧索引、策略文档或评审材料带给受测者。以下为固定公开工程的工具回归。先通过 `--blind-eval` 导出，保留元数据和审计。抽取只读快照，输出路径事先不能存在。验证和检索先核快照、树和新包内容摘要，再读取导航和分片。旧包、外部路由清单、重建存量索引、丢失普通源码或替换索引都会被拒绝。摘要用于发现变化，外部仍须独立保管输入、生成过程和摘要。盲树的四栏记录单独提交，禁改绑定后的目录。
+
+```bash
+declare -A PINS=([Web]=7abe640f4d9bddef81de1808ae5869f8c291b869 [CodingAgent]=d79cbda3463a8ce45f1b6abf9ec5444c51e2e782)
+for name in Web CodingAgent; do
+  python3 scripts/snapshot_quarantine.py --blind-eval --repo "$STOCK/$name" --commit "${PINS[$name]}" \
+    --manifest references/workspace-craft.yaml --label "$name" --dest "$BLIND/$name"
+  python3 scripts/extract_v4.py "$BLIND/$name" "$FRESH/$name" --write-digest-md
+  python3 scripts/verify_pack_v4.py "$FRESH/$name" "$BLIND/$name" --strict-v4 --check-doc-consistency --check-single-read-index
+done
+python3 scripts/resolve_context.py --repo "$BLIND/CodingAgent" --pack "$FRESH/CodingAgent" --query "Wrap WithCause ErrResourceNotFound"
+python3 scripts/resolve_context.py --repo "$BLIND/Web" --pack "$FRESH/Web" --query "ActiveRunReaper StreamStore run:active"
+python3 scripts/resolve_context.py --repo "$BLIND/Web" --pack "$FRESH/Web" --query FinalizeRun
+python3 scripts/verify_cross_repo_v4.py --web "$BLIND/Web" --ca "$BLIND/CodingAgent" --strict-v4 --visible-contract
+```
+
+上例使用 Bash 关联数组 `PINS`，由执行方按固定版本设置。可见跨仓检查只核两棵已审计树的适配器输入和静态一致性，返回 `VISIBLE_PARITY_ONLY`。不带可见模式的跨仓严格检查需要原合同，遇盲树拒绝。维护包完整性和可见检查独立报告。两者均不能证明业务覆盖。
+
+[首次错配回执](../receipts/p0-scope.json)保留真实非零。49 条引用错误对应 29 个不同文件。Web 30 条均涉及代理指令，含两个关联发现失效。CodingAgent 17 条中代理指令 12 条、归档工具 4 条、第三方产物 1 条。跨仓两条均重复引用上述指令。原始提交有这些文件，策略明确隔离。不能以删减分母或放回旧资料来复用完整包。评审需另行决定依赖这些材料的规则如何补证。未能独立确认的规则仍为未验。
 
 ## 复核入口
 
@@ -74,12 +93,12 @@ python3 scripts/l6_verify_engine.py verify-patch --repo "$SNAP" --prediction-man
 python3 -m pytest -q -p no:cacheprovider tests --tb=short --junitxml="$NEW_SUITE_XML"
 python3 -B scripts/run_live_verification.py --json-out "$NEW_CONTROLS"
 python3 -B scripts/run_live_verification.py --stock-root "$STOCK" --public-static-root "$COPIES" \
-  --offline-bundle "$BUNDLE" --bundle-sha256 "$BUNDLE_PIN" --public-go-fixture --json-out "$NEW_STOCK"
+  --offline-bundle "$BUNDLE" --bundle-sha256 "$BUNDLE_PIN" --json-out "$NEW_STOCK"
 ```
 
-`STOCK` 下要求 Web、CodingAgent、cockpit 三个仓具备包中指定提交。按版本导出，拒绝时不会用普通副本代替。独立的 `COPIES` 按同名布局提供固定源码副本，仅做 `public_static` 严格完整性、跨仓检查和原查询回源。两个输出分别判读。动态执行只用盲测副本。依赖由执行方提供私有、无链接、无凭据、已固定摘要的 tar，包含 `go/` 模块缓存布局、`node_modules/` 及可选 `server/node_modules/`。Go 实例使用 PATH 中受信工具链并关闭 CGO，Vitest 临时配置副本和本地回环名只在隔离内生效。缺离线包不能报告完整回放。
+`STOCK` 下要求 Web、CodingAgent、cockpit 三个仓具备包中指定提交。由执行方按固定版本导出，拒绝后不得回退。独立的 `COPIES` 按同名布局提供固定维护副本，逐文件比对 Git 对象并核准入清单，仅做 `public_static` 严格完整性和跨仓检查。三个新包、原查询、可见跨仓与动态回放归入 `stock`，全部从盲树独立产生，完整维护包在此不可用。依赖由执行方提供私有、无链接、无凭据、已固定摘要的 tar，包含 `go/` 模块缓存布局、`node_modules/` 及可选 `server/node_modules/`。Go 实例使用 PATH 中受信工具链并关闭 CGO，Vitest 临时配置副本和本地回环名只在隔离内生效。缺离线包不能报告完整回放。
 
-`--public-go-fixture` 在完整历史仓不能导出时允许另建固定范围的公开错误码包练习，仅含 errorcode、quality、domain/constants、Go 模块声明和错误码表。该范围内的架构扫描和 N-1 观察不代表整仓验收，完整盲测失败仍退出 1。示例目标使用预登记异常栈，其他脚本样例的红绿变化只记观察，不作正式变异归因。合成正负控结果、公开历史观察和真实 Agent 效果须分列。
+示例目标使用预登记异常栈，其他脚本样例的红绿变化只记观察，不作正式变异归因。合成正负控结果、公开历史观察和真实 Agent 效果须分列。
 
 ## 带固定源码的复算
 
