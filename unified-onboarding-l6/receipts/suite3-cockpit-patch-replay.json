@@ -1,0 +1,122 @@
+{
+  "bad_draft": {
+    "engine": "l6_verify_patch_v4",
+    "verdict": "VETO_CONTRACT_REGRESSION",
+    "promoted": false,
+    "patch_sha256": "bae05a76fb8c7d46e9e57565c88acc5b42f08dabb45d685712f19f5fc2d65d77",
+    "test_overlay_sha256": "2b07c9b90b52d2e19901fb7bb8811c9879f41c87d565a305fce018746c04d176",
+    "touched_production_files": [
+      "server/src/services/tokenBudget.ts"
+    ],
+    "overlay_test_files": [
+      "server/test/unit/l6_budget_contract.spec.ts",
+      "server/test/unit/l6_budget_target.spec.ts"
+    ],
+    "matrix": {
+      "target_fix_F_to_P": {
+        "parent_passed": false,
+        "candidate_passed": true
+      },
+      "contracts_P_to_P": {
+        "parent_passed": true,
+        "candidate_passed": false
+      },
+      "architecture_and_n_minus_1_gate": null
+    },
+    "runs": {
+      "parent_target": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_budget_target.spec.ts",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.83,
+        "output_sha256": "39ceb02d2204f311ec0796d8f34a1c534eb5455bb1f9f6e2875b4672af114a4f",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_parent_fadadce1f2/server\n\n ❯ test/unit/l6_budget_target.spec.ts (1 test | 1 failed) 8ms\n   × Target Fix: monotonic token accumulation > clamps negative input/output deltas so usage never decreases 7ms\n     → expected 100 to be 400 // Object.is equality\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  21:16:54\n   Duration  314ms (transform 51ms, setup 0ms, collect 42ms, tests 8ms, environment 0ms, prepare 102ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/unit/l6_budget_target.spec.ts > Target Fix: monotonic token accumulation > clamps negative input/output deltas so usage never decreases\nAssertionError: expected 100 to be 400 // Object.is equality\n\n- Expected\n+ Received\n\n- 400\n+ 100\n\n ❯ test/unit/l6_budget_target.spec.ts:9:25\n      7|     tb.add('r1', 400, 100);\n      8|     const after = tb.add('r1', -300, -50);\n      9|     expect(after.input).toBe(400);\n       |                         ^\n     10|     expect(after.output).toBe(100);\n     11|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+      },
+      "candidate_target": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_budget_target.spec.ts",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.796,
+        "output_sha256": "f92e650e2aa26460afbaa783793c4a15ec264b0019d00b840a5783d1917b7813",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_cand_fadadce1f2/server\n\n ✓ test/unit/l6_budget_target.spec.ts (1 test) 2ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  21:16:55\n   Duration  287ms (transform 53ms, setup 0ms, collect 43ms, tests 2ms, environment 0ms, prepare 66ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "parent_contract": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_budget_contract.spec.ts",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.795,
+        "output_sha256": "94b40a33068a9efd268cf3c119e60bd0af4e4bb79e204709c2c0f72666f65a08",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_parent_fadadce1f2/server\n\n ✓ test/unit/l6_budget_contract.spec.ts (1 test) 4ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  21:16:56\n   Duration  296ms (transform 49ms, setup 0ms, collect 41ms, tests 4ms, environment 0ms, prepare 78ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\nstderr | test/unit/l6_budget_contract.spec.ts > Track A+B Preservation Contracts > preserves independent output-channel exceeded check and sticky exceeded flag\n[2026-12-27T13:16:56.530Z] ERROR tokenBudget.exceeded {\"runId\":\"r1\",\"input\":0,\"output\":200,\"warned\":false,\"exceeded\":true,\"usedPct\":17}"
+      },
+      "candidate_contract": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_budget_contract.spec.ts",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.83,
+        "output_sha256": "1bd2ee95f131f31cdfcd66e7052ee1dbe586ef6427d22464e620b58f7ba7dc96",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_cand_fadadce1f2/server\n\n ❯ test/unit/l6_budget_contract.spec.ts (1 test | 1 failed) 8ms\n   × Track A+B Preservation Contracts > preserves independent output-channel exceeded check and sticky exceeded flag 7ms\n     → expected false to be true // Object.is equality\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  21:16:57\n   Duration  299ms (transform 56ms, setup 0ms, collect 50ms, tests 8ms, environment 0ms, prepare 69ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/unit/l6_budget_contract.spec.ts > Track A+B Preservation Contracts > preserves independent output-channel exceeded check and sticky exceeded flag\nAssertionError: expected false to be true // Object.is equality\n\n- Expected\n+ Received\n\n- true\n+ false\n\n ❯ test/unit/l6_budget_contract.spec.ts:8:26\n      6|     const tb = new TokenBudget({ perRunInputLimit: 1000, perRunOutputL…\n      7|     const st1 = tb.add('r1', 0, 200);\n      8|     expect(st1.exceeded).toBe(true);\n       |                          ^\n      9|     const st2 = tb.add('r1', 10, 0);\n     10|     expect(st2.exceeded).toBe(true);\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+      },
+      "candidate_gate": null
+    }
+  },
+  "clean_final": {
+    "engine": "l6_verify_patch_v4",
+    "verdict": "PROMOTE",
+    "promoted": true,
+    "patch_sha256": "62903d415c09fd012819cab84692ffaea878192c27bb1f6377cbc257a5ff3e41",
+    "test_overlay_sha256": "2b07c9b90b52d2e19901fb7bb8811c9879f41c87d565a305fce018746c04d176",
+    "touched_production_files": [
+      "server/src/services/tokenBudget.ts"
+    ],
+    "overlay_test_files": [
+      "server/test/unit/l6_budget_contract.spec.ts",
+      "server/test/unit/l6_budget_target.spec.ts"
+    ],
+    "matrix": {
+      "target_fix_F_to_P": {
+        "parent_passed": false,
+        "candidate_passed": true
+      },
+      "contracts_P_to_P": {
+        "parent_passed": true,
+        "candidate_passed": true
+      },
+      "architecture_and_n_minus_1_gate": null
+    },
+    "runs": {
+      "parent_target": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_budget_target.spec.ts",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.825,
+        "output_sha256": "6a2262477d48418575bf248cb787c087f9b3e962cafa0bee1762b8647b33ca8e",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_parent_64c6430c3c/server\n\n ❯ test/unit/l6_budget_target.spec.ts (1 test | 1 failed) 8ms\n   × Target Fix: monotonic token accumulation > clamps negative input/output deltas so usage never decreases 7ms\n     → expected 100 to be 400 // Object.is equality\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  21:16:58\n   Duration  307ms (transform 44ms, setup 0ms, collect 41ms, tests 8ms, environment 0ms, prepare 75ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/unit/l6_budget_target.spec.ts > Target Fix: monotonic token accumulation > clamps negative input/output deltas so usage never decreases\nAssertionError: expected 100 to be 400 // Object.is equality\n\n- Expected\n+ Received\n\n- 400\n+ 100\n\n ❯ test/unit/l6_budget_target.spec.ts:9:25\n      7|     tb.add('r1', 400, 100);\n      8|     const after = tb.add('r1', -300, -50);\n      9|     expect(after.input).toBe(400);\n       |                         ^\n     10|     expect(after.output).toBe(100);\n     11|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+      },
+      "candidate_target": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_budget_target.spec.ts",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.806,
+        "output_sha256": "1cf9f955a8eb1e4b4dcfa556c64d95952d28fb271f32a75c9337fd766fcd7fdc",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_cand_64c6430c3c/server\n\n ✓ test/unit/l6_budget_target.spec.ts (1 test) 3ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  21:16:59\n   Duration  290ms (transform 52ms, setup 0ms, collect 43ms, tests 3ms, environment 0ms, prepare 67ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "parent_contract": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_budget_contract.spec.ts",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.809,
+        "output_sha256": "5df6d6c58dc3510495147b344bd54bcec70355d21fe278cc541bb92f704446f0",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_parent_64c6430c3c/server\n\n ✓ test/unit/l6_budget_contract.spec.ts (1 test) 3ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  21:17:00\n   Duration  304ms (transform 57ms, setup 0ms, collect 43ms, tests 3ms, environment 0ms, prepare 76ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\nstderr | test/unit/l6_budget_contract.spec.ts > Track A+B Preservation Contracts > preserves independent output-channel exceeded check and sticky exceeded flag\n[2026-12-27T13:17:00.320Z] ERROR tokenBudget.exceeded {\"runId\":\"r1\",\"input\":0,\"output\":200,\"warned\":false,\"exceeded\":true,\"usedPct\":17}"
+      },
+      "candidate_contract": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_budget_contract.spec.ts",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.814,
+        "output_sha256": "d6a3b0717911cb6bf2b5592fd472c3dc7655416d040c83da6af6f3a97ce9d2a4",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_cand_64c6430c3c/server\n\n ✓ test/unit/l6_budget_contract.spec.ts (1 test) 3ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  21:17:00\n   Duration  289ms (transform 49ms, setup 0ms, collect 38ms, tests 3ms, environment 0ms, prepare 74ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\nstderr | test/unit/l6_budget_contract.spec.ts > Track A+B Preservation Contracts > preserves independent output-channel exceeded check and sticky exceeded flag\n[2026-12-27T13:17:01.139Z] ERROR tokenBudget.exceeded {\"runId\":\"r1\",\"input\":0,\"output\":200,\"warned\":false,\"exceeded\":true,\"usedPct\":17}"
+      },
+      "candidate_gate": null
+    }
+  }
+}

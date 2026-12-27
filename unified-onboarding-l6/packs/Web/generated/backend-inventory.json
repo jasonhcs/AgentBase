@@ -1,0 +1,198 @@
+{
+  "generated_at": "2026-12-24T05:03:45.477207+00:00",
+  "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+  "control_sh": {
+    "build_names": [
+      "mainserver",
+      "chathost",
+      "audit",
+      "ingame",
+      "aigc",
+      "idip",
+      "gamestate",
+      "webapi",
+      "gateway",
+      "migrate",
+      "ingamemigrate"
+    ],
+    "build_count": 11,
+    "run_names": [
+      "mainserver",
+      "chathost",
+      "audit",
+      "aigc",
+      "idip",
+      "gamestate",
+      "webapi",
+      "gateway"
+    ],
+    "run_count": 8,
+    "opt_names": [
+      "ingame"
+    ],
+    "tool_names": [
+      "migrate",
+      "ingamemigrate"
+    ],
+    "has_preempt_foreign": true,
+    "uses_serverkit": [
+      "mainserver",
+      "chathost",
+      "audit",
+      "ingame",
+      "idip",
+      "gamestate",
+      "gateway"
+    ],
+    "no_serverkit": [
+      "aigc",
+      "webapi",
+      "migrate",
+      "ingamemigrate"
+    ],
+    "migrate_stdout_markers_present": true
+  },
+  "idip": {
+    "pool_override_call": "SetDbPoolOverride(maxOpen, maxIdle)",
+    "pool_notes": [
+      "// instance_agent 连接池按 idip 专用参数收敛（默认 50/25，webapi/app.yaml 的 idip_db_max_*_conns 可调，"
+    ]
+  },
+  "audit": {
+    "constants": {
+      "announcementRefreshPeriod": "time.Minute",
+      "notificationDispatchPeriod": "30 * time.Second",
+      "mailDispatchPeriod": "30 * time.Second",
+      "grantEventPeriod": "time.Minute",
+      "grantEventRoundLimit": "10 * time.Minute",
+      "smsBatchDispatchPeriod": "time.Minute",
+      "opsPermExpireNotifyCheck": "time.Minute",
+      "opsPermExpireNotifyRoundTime": "10 * time.Minute"
+    },
+    "lane_notes": [
+      "runPeriodicTick(ctx, \"point-grant\", 2*time.Second, func() {",
+      "runPeriodicTick(ctx, \"sms-batch\", smsBatchDispatchPeriod, func() {"
+    ]
+  },
+  "webapi": {
+    "crons": [
+      "StartAutoShareCron",
+      "StartConcurrencyMonitorCron",
+      "StartSurveyWjIPRefreshCron",
+      "StartIdipSweepCron",
+      "StartWorkGuestPoolRefreshCron",
+      "StartWorkGuestH5RecRefreshCron",
+      "StartHonorCron",
+      "StartActiveGameUploadCron"
+    ],
+    "cron_count": 8,
+    "cron_schedule_notes": [
+      "isolatedE2EConfigDir := strings.TrimSpace(os.Getenv(maincfg.IsolatedE2EConfigDirEnv))",
+      "if isolatedE2EConfigDir == \"\" {",
+      "if isolatedE2EConfigDir != \"\" {",
+      "if err := webapiconfig.InitIsolatedE2EConfigFromMain(maincfg.Get(), isolatedE2EConfigDir); err != nil {",
+      "//  - 每天 23:59:59 冻结在架游戏 ID、00:30 上报前一天在架游戏日报（tlog CreatorActiveGameStatus）",
+      "if isolatedE2EConfigDir == \"\" {",
+      "// 每 30 分钟刷新 H5 游客推荐游戏分片快照（独立锁、独立 key，与 PC 池隔离）"
+    ]
+  },
+  "ingame": {
+    "tbuspp_clients": [
+      "InGame.account_map.backend.AccountMappingForSvrService",
+      "InGame.leaderboards.backend.LeaderboardForSvrService",
+      "InGame.lobby.backend.LobbyForSvrService",
+      "InGame.match.MatchService",
+      "InGame.player.backend.PlayerForSvrService"
+    ],
+    "tbuspp_client_count": 5,
+    "workers": [
+      "Leaderboard.RunCreateWorker",
+      "rm.RunMatchWorker",
+      "rm.RunRoomStateWorker",
+      "rm.RunAdminCleanupWorker",
+      "Social.RunWorker",
+      "Analytics.RunWorker",
+      "multiplayerready.Run"
+    ]
+  },
+  "gamestate": {
+    "shard_count": 64
+  },
+  "aigc": {
+    "pipelines": [
+      "AigcPipelineImage2DText",
+      "AigcPipelineImage2DTextImage",
+      "AigcPipelineImage3DCharacter",
+      "AigcPipelineImage3DProps",
+      "AigcPipelineModel3DCharacter",
+      "AigcPipelineModel3DProps",
+      "AigcPipelineMusicGenerate",
+      "AigcPipelineSfxGenerate",
+      "AigcPipelineEffectGenerate",
+      "AigcPipelineMocapGenerate",
+      "AigcPipelineMocapTextGenerate",
+      "AigcPipelineVideoSpriteSheet",
+      "AigcPipelineSpriteSheetGenerate",
+      "AigcPipelineSpriteMotionJob",
+      "AigcPipelineVideoGenerate"
+    ],
+    "pipeline_count": 15,
+    "admission_lock_constants": {
+      "admissionLockTTL": "10 * time.Second",
+      "admissionLockWait": "3 * time.Second",
+      "admissionLockPoll": "20 * time.Millisecond",
+      "admissionIOWait": "2 * time.Second"
+    },
+    "env_takeover_constants": {
+      "envTakeoverLockKey": "\"lock:aigc:env-takeover\"",
+      "envTakeoverLockTTL": "30 * time.Second",
+      "envTakeoverPeriod": "time.Minute",
+      "envTakeoverGrace": "3 * time.Minute"
+    }
+  },
+  "health_system": {
+    "timeout_fallback": "2 * time.Second",
+    "gate_key_patterns": [
+      "health:gate:game:{scope}:{uid}",
+      "health:gate:minor:{scope}:{uid}",
+      "health:gate:native:{scope}:{uid}"
+    ],
+    "sweep_constants": {
+      "playSweepInterval": "30 * time.Second",
+      "playSweepLockKey": "\"play_session_sweep:lock\"",
+      "playSweepLockTTL": "25 * time.Second"
+    },
+    "config_defaults_notes": [
+      "// PromptIntervalDays 成年未开启用户的开启询问间隔（自然日），<=0 取 180。",
+      "// EventRetentionDays 事件记录保留天数，<=0 取 180。",
+      "// StatusCacheTTLHours 模式状态缓存存活小时数，<=0 取 168（7 天）。",
+      "// GameSessionTTLSeconds 实名未成年用户的游戏会话票有效期（秒），<=0 取 600。",
+      "// PlaySessionTimeoutSeconds 游玩会话无心跳判定退出的秒数，<=0 取 90。",
+      "PlaySessionTimeoutSeconds int `yaml:\"play_session_timeout_seconds\"`",
+      "// 留空或 <=0 取 300（与中控建议的节奏一致），需要更快发现到点用户时再显式调小。",
+      "ReportIntervalSeconds int `yaml:\"report_interval_seconds\"`",
+      "PlayReportStrategy string `yaml:\"play_report_strategy\"`",
+      "MinorReportStrategy string `yaml:\"minor_report_strategy\"`",
+      "// SiteKeepaliveSeconds 用户会话策略下站内计时前端保活心跳间隔（秒），<=0 取 45。",
+      "SiteKeepaliveSeconds int `yaml:\"site_keepalive_seconds\"`"
+    ]
+  },
+  "ace_cache": {
+    "file": "backend/component/ace/cache.go",
+    "ttl_lines": [
+      "//   - 通过缓存 1h、不通过 10min，屏蔽文一并缓存，故不通过态也能直接复用；",
+      "//   - 调用本身失败（Code<0：超时、网络、回包异常）不是内容结论，不缓存，下次重新送审；",
+      "//   - 未配置 / 命中开关时绕开缓存读写，既让开关热更即时生效，也避免非 ACE 结论残留最长 1h。",
+      "if rsp.Code >= 0 {",
+      "if rsp.Code >= 0 {",
+      "// acePassTTL 审核通过结果的缓存有效期",
+      "acePassTTL = time.Hour",
+      "// aceFailTTL 审核不通过结果的缓存有效期（较短，避免规则放松后用户被长期误拦截）",
+      "aceFailTTL = 10 * time.Minute",
+      "aceCleanupInterval = 10 * time.Minute",
+      "ttl := acePassTTL",
+      "ttl = aceFailTTL",
+      "expiresAt:    time.Now().Add(ttl),"
+    ]
+  }
+}

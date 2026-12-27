@@ -1,0 +1,76 @@
+{
+  "generated_at": "2026-12-24T03:47:53.604878+00:00",
+  "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+  "total_errors": 142,
+  "groups": {
+    "business": {
+      "count": 62,
+      "min_code": 70002,
+      "max_code": 70318
+    },
+    "internal": {
+      "count": 73,
+      "min_code": 70101,
+      "max_code": 70414
+    },
+    "connection": {
+      "count": 7,
+      "min_code": 70501,
+      "max_code": 70507
+    }
+  },
+  "min_code": 70002,
+  "max_code": 70507,
+  "code_collisions": [],
+  "name_collisions": [],
+  "error_codes_md_row_count": 142,
+  "error_codes_md_parity_ok": true,
+  "webv2_http_status_map": {
+    "http.StatusConflict": [
+      "ErrDuplicateRunID",
+      "ErrConflict",
+      "ErrRunAlreadyActive",
+      "ErrCraftHistoryBindingUnavailable",
+      "ErrCraftHistoryMigrationRequired",
+      "ErrSessionForkParentBusy",
+      "ErrResumeSessionUnavailable",
+      "ErrInteractionStale"
+    ],
+    "http.StatusNotFound": [
+      "ErrResourceNotFound",
+      "ErrGoalNotFound",
+      "ErrRunNotFound",
+      "ErrSessionNotFound",
+      "ErrSessionForkParentNotFound"
+    ],
+    "http.StatusServiceUnavailable": [
+      "ErrDependencyUnavailable",
+      "ErrRunUnavailable",
+      "ErrServerShutdown"
+    ],
+    "http.StatusTooManyRequests": [
+      "ErrConcurrencyLimit"
+    ],
+    "http.StatusUnauthorized": [
+      "ErrUnauthorized"
+    ],
+    "http.StatusForbidden": [
+      "ErrPermissionDenied"
+    ],
+    "http.StatusRequestEntityTooLarge": [
+      "ErrRequestBodyTooLarge",
+      "ErrFrameTooLarge"
+    ],
+    "http.StatusBadRequest": [
+      "ErrInvalidArgument",
+      "ErrRunStartInvalid",
+      "ErrInvalidRequest",
+      "ErrDecodeJSON",
+      "ErrProtocolInvalid",
+      "ErrUnsupportedTool",
+      "ErrPathRejected",
+      "ErrGoalInvalidInput",
+      "ErrInvalidModelConfig"
+    ]
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "engine": "l6_verify_understanding_v4",
+  "repo": "/data/project/cockpit",
+  "sandbox_files_copied": 1001,
+  "total_rules": 4,
+  "verified_rules": 3,
+  "unverified_or_rejected_rules": 1,
+  "all_verified": false,
+  "results": [
+    {
+      "id": "CK-U1-SEAL-DONE-IDEMPOTENCY",
+      "claim": "assessSealEligibility refuses sealing (eligible=false) when _pipeline/状态.json status is already 'done', even if artifacts and qa PASS exist",
+      "anchor": "server/src/lib/workspaceSeal.ts:74",
+      "verdict": "VERIFIED",
+      "original_pass": true,
+      "mutant_killed": true,
+      "original_run": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_char_seal_done.spec.ts",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.815,
+        "output_sha256": "237af9195b647ae6d43549bd21b8031893713ef4d072b1cfa61838be324dabba",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_understand_7ea4bcca4a/server\n\n ✓ test/unit/l6_char_seal_done.spec.ts (1 test) 4ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  21:16:47\n   Duration  303ms (transform 47ms, setup 0ms, collect 52ms, tests 4ms, environment 0ms, prepare 81ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "mutant_run": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_char_seal_done.spec.ts",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.813,
+        "output_sha256": "ad323aceec85635e9eacc557234bb0e9f7878a3579cb50e50ec3a45e2aaa94ed",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_understand_7ea4bcca4a/server\n\n ❯ test/unit/l6_char_seal_done.spec.ts (1 test | 1 failed) 10ms\n   × L6 Char CK-U1 > rejects sealing when status is already done despite PASS artifacts 9ms\n     → expected true to be false // Object.is equality\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  21:16:48\n   Duration  286ms (transform 54ms, setup 0ms, collect 52ms, tests 10ms, environment 0ms, prepare 75ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/unit/l6_char_seal_done.spec.ts > L6 Char CK-U1 > rejects sealing when status is already done despite PASS artifacts\nAssertionError: expected true to be false // Object.is equality\n\n- Expected\n+ Received\n\n- false\n+ true\n\n ❯ test/unit/l6_char_seal_done.spec.ts:16:28\n     14|       writeFileSync(path.join(root, 'ws/_pipeline/状态.json'), JSON.st…\n     15|       const res = await assessSealEligibility(root, 'ws');\n     16|       expect(res.eligible).toBe(false);\n       |                            ^\n     17|     } finally { rmSync(root, { recursive: true, force: true }); }\n     18|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+      }
+    },
+    {
+      "id": "CK-U2-TOKEN-BUDGET-PER-CHANNEL-EXCEED",
+      "claim": "TokenBudget.add triggers exceeded=true when output hits perRunOutputLimit even if input is 0 and total usedPct < 100",
+      "anchor": "server/src/services/tokenBudget.ts:57",
+      "verdict": "VERIFIED",
+      "original_pass": true,
+      "mutant_killed": true,
+      "original_run": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_char_budget.spec.ts",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.787,
+        "output_sha256": "8aba7d137d1ac61e9cc75ed7d38c76a9038a7faa7568beeaad70f0a6abc81af3",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_understand_7ea4bcca4a/server\n\n ✓ test/unit/l6_char_budget.spec.ts (1 test) 3ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  21:16:49\n   Duration  292ms (transform 56ms, setup 0ms, collect 37ms, tests 3ms, environment 0ms, prepare 86ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\nstderr | test/unit/l6_char_budget.spec.ts > L6 Char CK-U2 > marks exceeded when output channel alone hits perRunOutputLimit\n[2026-12-27T13:16:49.557Z] ERROR tokenBudget.exceeded {\"runId\":\"run-1\",\"input\":0,\"output\":200,\"warned\":false,\"exceeded\":true,\"usedPct\":17}"
+      },
+      "mutant_run": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_char_budget.spec.ts",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.817,
+        "output_sha256": "f1fc11aae7688ad28d3b670b3f94162d7fbe652897f295826931c1f615ab0bc4",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_understand_7ea4bcca4a/server\n\n ❯ test/unit/l6_char_budget.spec.ts (1 test | 1 failed) 8ms\n   × L6 Char CK-U2 > marks exceeded when output channel alone hits perRunOutputLimit 7ms\n     → expected false to be true // Object.is equality\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  21:16:50\n   Duration  275ms (transform 47ms, setup 0ms, collect 43ms, tests 8ms, environment 0ms, prepare 60ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/unit/l6_char_budget.spec.ts > L6 Char CK-U2 > marks exceeded when output channel alone hits perRunOutputLimit\nAssertionError: expected false to be true // Object.is equality\n\n- Expected\n+ Received\n\n- true\n+ false\n\n ❯ test/unit/l6_char_budget.spec.ts:8:25\n      6|     const tb = new TokenBudget({ perRunInputLimit: 1000, perRunOutputL…\n      7|     const st = tb.add('run-1', 0, 200);\n      8|     expect(st.exceeded).toBe(true);\n       |                         ^\n      9|     expect(st.usedPct).toBeLessThan(100);\n     10|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+      }
+    },
+    {
+      "id": "CK-U3-PENDING-GATE-SINGLE-FLIGHT",
+      "claim": "PendingGate.wait throws synchronously on duplicate pending runId instead of clobbering existing waiter",
+      "anchor": "server/src/services/pendingGate.ts:19",
+      "verdict": "VERIFIED",
+      "original_pass": true,
+      "mutant_killed": true,
+      "original_run": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_char_gate.spec.ts",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.789,
+        "output_sha256": "d70142e58d9f1fb6e87bb2e8b1b7a5816042cacd5a2fc88d8253e849eef75158",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_understand_7ea4bcca4a/server\n\n ✓ test/unit/l6_char_gate.spec.ts (1 test) 3ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  21:16:50\n   Duration  282ms (transform 45ms, setup 0ms, collect 34ms, tests 3ms, environment 0ms, prepare 70ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "mutant_run": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_char_gate.spec.ts",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.865,
+        "output_sha256": "8e66e06e008852bafd52483e7e298bbb28462e082b469abdc140b5fd5bf949ff",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_understand_7ea4bcca4a/server\n\n ❯ test/unit/l6_char_gate.spec.ts (1 test | 1 failed) 10ms\n   × L6 Char CK-U3 > throws on duplicate wait for same runId 9ms\n     → expected [Function] to throw an error\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  21:16:51\n   Duration  308ms (transform 44ms, setup 0ms, collect 32ms, tests 10ms, environment 0ms, prepare 81ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/unit/l6_char_gate.spec.ts > L6 Char CK-U3 > throws on duplicate wait for same runId\nAssertionError: expected [Function] to throw an error\n\n- Expected: \nnull\n\n+ Received: \nundefined\n\n ❯ test/unit/l6_char_gate.spec.ts:8:33\n      6|     const pg = new PendingGate();\n      7|     void pg.wait('r1');\n      8|     expect(() => pg.wait('r1')).toThrow(/already pending/);\n       |                                 ^\n      9|     pg.resolve('r1', { approve: true });\n     10|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+      }
+    },
+    {
+      "id": "CK-U4-HOLLOW-CONTROL",
+      "claim": "Negative control: superficial TokenBudget test that never asserts warnAtPct flag",
+      "anchor": "server/src/services/tokenBudget.ts:49",
+      "verdict": "SUPERFICIAL_TAUTOLOGY",
+      "original_pass": true,
+      "mutant_killed": false,
+      "original_run": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_char_hollow.spec.ts",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.822,
+        "output_sha256": "0ce0823af062df669c276a6b01c8c0825eacf969f1cc8451227fc043d59bc636",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_understand_7ea4bcca4a/server\n\n ✓ test/unit/l6_char_hollow.spec.ts (1 test) 3ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  21:16:52\n   Duration  293ms (transform 51ms, setup 0ms, collect 43ms, tests 3ms, environment 0ms, prepare 76ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\nstderr | test/unit/l6_char_hollow.spec.ts > L6 Char CK-U4 > only checks snapshot is object\n[2026-12-27T13:16:52.846Z] WARN  tokenBudget.warn {\"runId\":\"r1\",\"usedPct\":60}"
+      },
+      "mutant_run": {
+        "command": "cd server && /data/project/cockpit/node_modules/.bin/vitest run test/unit/l6_char_hollow.spec.ts",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.814,
+        "output_sha256": "be489810f09147e6d7de76925c5d8d51c47d017bc007a3c7cd9b8d62f3194e9e",
+        "output_tail": "RUN  v2.1.9 /data/tmp/agentbase_l6_understand_7ea4bcca4a/server\n\n ✓ test/unit/l6_char_hollow.spec.ts (1 test) 3ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  21:16:53\n   Duration  291ms (transform 51ms, setup 0ms, collect 41ms, tests 3ms, environment 0ms, prepare 79ms)\n\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      }
+    }
+  ]
+}

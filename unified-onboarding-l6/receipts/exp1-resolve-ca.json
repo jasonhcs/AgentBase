@@ -1,0 +1,203 @@
+{
+  "resolver_version": "v4.0-two-stage",
+  "query": "Wrap WithCause ErrResourceNotFound",
+  "stage1_pack_reads_count": 3,
+  "stage1_pack_files_read": [
+    "AGENTS.md",
+    "generated/index.json",
+    "data-model.md"
+  ],
+  "stage1_matched_docs": [
+    {
+      "doc": "data-model.md",
+      "score": 10,
+      "excerpts": [
+        "  - `409`：`ErrDuplicateRunID`/`ErrConflict`/`ErrRunAlreadyActive`/`ErrCraftHistoryBindingUnavailable`/`ErrCraftHistoryMigrationRequired`/`ErrSessionForkParentBusy`/`ErrResumeSessionUnavailable`/`ErrInteractionStale`；\n  - `404`：`ErrResourceNotFound`/`ErrGoalNotFound`/`ErrRunNotFound`/`ErrSessionNotFound`/`ErrSessionForkParentNotFound`；\n  - `401`/`403`/`413`/`400` 分别对应未授权、拒权、超体（`ErrRequestBodyTooLarge`/`ErrFrameTooLarge`）与入参错；其余默认 **`500`**。\n- **七彩石公共凭据**：加载 `[\"common/app.yaml\", \"common/model.yaml\"]` + `RAINBOW_PERSONAL` 覆盖（`infra/config/loader.go:25`）；共用 `appID = v1_rb5_d53171fd-01cb-466c-be98-10ecf`、`userID = 864728405f224e8a983096c109fa0a16`（仅 `RAINBOW_USER_KEY` 走 env）。"
+      ]
+    }
+  ],
+  "stage2_live_source_hops_count": 4,
+  "stage2_live_source_hops": [
+    {
+      "file": "servers/forge-agent/capabilities/tools/sandbox_tools.go",
+      "anchor_line": 104,
+      "range": "94-114",
+      "code": "94: \t_, ok := result[\"error\"].(map[string]interface{})\n95: \treturn ok\n96: }\n97: \n98: type toolPathError struct {\n99: \tcanonical string\n100: \terr       error\n101: }\n102: \n103: func (e *toolPathError) Error() string { return e.err.Error() }\n104: func (e *toolPathError) Unwrap() error { return e.err }\n105: \n106: func withCanonicalPath(canonical string, err error) error {\n107: \tif err == nil || canonical == \"\" {\n108: \t\treturn err\n109: \t}\n110: \tvar existing *toolPathError\n111: \tif errors.As(err, &existing) {\n112: \t\treturn err\n113: \t}\n114: \treturn &toolPathError{canonical: canonical, err: err}",
+      "gopls_symbols": [
+        "MaxWriteFileContentBytes Constant 21:2-21:26",
+        "defaultWholeMaxBytes Constant 22:2-22:22",
+        "binaryDetectSample Constant 23:2-23:20",
+        "maxReplaceAllMatches Constant 24:2-24:22",
+        "unknownObservedSize Constant 25:2-25:21",
+        "PathErrorResponse Function 29:6-29:23",
+        "fileToolPathResolver Function 37:6-37:26",
+        "resolveToolPathOrEnvelope Function 46:6-46:31",
+        "labelPathErrorEnvelope Function 62:6-62:28",
+        "annotateRawPath Function 81:6-81:21"
+      ]
+    },
+    {
+      "file": "servers/forge-agent/domain/workspace/tool_paths.go",
+      "anchor_line": 137,
+      "range": "127-147",
+      "code": "127: \tcause     error\n128: }\n129: \n130: func (e *PathResolveError) Error() string {\n131: \tif e == nil {\n132: \t\treturn \"path resolution failed\"\n133: \t}\n134: \treturn fmt.Sprintf(\"path resolution failed: code=%d kind=%s raw=%q suggested=%q\", errorcode.ErrPathRejected.Code, e.Kind, e.RawPath, e.SuggestedPath)\n135: }\n136: \n137: func (e *PathResolveError) Unwrap() error { return e.Cause }\n138: \n139: func (m ToolPathMode) String() string {\n140: \tif m == ToolPathWorkingDirectory {\n141: \t\treturn \"working_directory\"\n142: \t}\n143: \tif m == ToolPathWrite {\n144: \t\treturn \"write\"\n145: \t}\n146: \treturn \"file\"\n147: }",
+      "gopls_symbols": [
+        "ToolPathMode Class 13:6-13:18",
+        "ToolPathFile Constant 17:2-17:14",
+        "ToolPathWorkingDirectory Constant 19:2-19:26",
+        "ToolPathWrite Constant 21:2-21:15",
+        "ToolPathOptions Struct 26:6-26:21",
+        "ActiveSkill Field 31:2-31:13",
+        "Base Field 28:2-28:6",
+        "Mode Field 27:2-27:6",
+        "Scope Field 29:2-29:7",
+        "SessionID Field 30:2-30:11"
+      ]
+    },
+    {
+      "file": "servers/forge-agent/infra/errorcode/error.go",
+      "anchor_line": 33,
+      "range": "23-43",
+      "code": "23: \tif e == nil {\n24: \t\treturn \"\"\n25: \t}\n26: \tif e.cause != nil {\n27: \t\treturn e.cause.Error()\n28: \t}\n29: \treturn e.Message\n30: }\n31: \n32: // Unwrap 保留接入边界确需检查的原始原因。\n33: func (e *Error) Unwrap() error {\n34: \tif e == nil {\n35: \t\treturn nil\n36: \t}\n37: \treturn e.cause\n38: }\n39: \n40: // ErrorCode 满足模型框架的编码接口；字符串只是同一个数字码的序列化。\n41: func (e *Error) ErrorCode() string { return strconv.Itoa(e.Code) }\n42: \n43: // WithMessage 创建独立错误，不修改共享定义。",
+      "gopls_symbols": [
+        "Error Struct 15:6-15:11",
+        "Code Field 16:2-16:6",
+        "Message Field 17:2-17:9",
+        "cause Field 18:2-18:7",
+        "(*Error).Error Method 22:17-22:22",
+        "(*Error).Unwrap Method 33:17-33:23",
+        "(*Error).ErrorCode Method 41:17-41:26",
+        "(*Error).WithMessage Method 44:17-44:28",
+        "WithCause Function 51:6-51:15",
+        "Wrap Function 67:6-67:10"
+      ]
+    },
+    {
+      "file": "servers/forge-agent/infra/errorcode/error.go",
+      "anchor_line": 51,
+      "range": "41-61",
+      "code": "41: func (e *Error) ErrorCode() string { return strconv.Itoa(e.Code) }\n42: \n43: // WithMessage 创建独立错误，不修改共享定义。\n44: func (e *Error) WithMessage(message string) *Error {\n45: \tout := *e\n46: \tout.Message = message\n47: \treturn &out\n48: }\n49: \n50: // WithCause 指定源头业务码或边界语义；已有编码错误只保留原始诊断，不叠加错误码。\n51: func WithCause(base *Error, cause error) *Error {\n52: \tif coded, ok := cause.(*Error); ok && coded != nil {\n53: \t\tif coded.Code == base.Code {\n54: \t\t\treturn coded\n55: \t\t}\n56: \t\tcause = coded.cause\n57: \t\tif cause == nil {\n58: \t\t\tcause = fmt.Errorf(\"%s\", coded.Message)\n59: \t\t}\n60: \t}\n61: \tout := *base",
+      "gopls_symbols": [
+        "Error Struct 15:6-15:11",
+        "Code Field 16:2-16:6",
+        "Message Field 17:2-17:9",
+        "cause Field 18:2-18:7",
+        "(*Error).Error Method 22:17-22:22",
+        "(*Error).Unwrap Method 33:17-33:23",
+        "(*Error).ErrorCode Method 41:17-41:26",
+        "(*Error).WithMessage Method 44:17-44:28",
+        "WithCause Function 51:6-51:15",
+        "Wrap Function 67:6-67:10"
+      ]
+    }
+  ],
+  "compiler_ast_matches": {
+    "functions": [
+      {
+        "pkg": "tools",
+        "rel_dir": "servers/forge-agent/capabilities/tools",
+        "file": "servers/forge-agent/capabilities/tools/sandbox_tools.go",
+        "line": 104,
+        "end_line": 104,
+        "receiver": "toolPathError",
+        "name": "Unwrap",
+        "param_count": 0,
+        "is_variadic": false,
+        "returns_error": true
+      },
+      {
+        "pkg": "workspace",
+        "rel_dir": "servers/forge-agent/domain/workspace",
+        "file": "servers/forge-agent/domain/workspace/tool_paths.go",
+        "line": 137,
+        "end_line": 137,
+        "receiver": "PathResolveError",
+        "name": "Unwrap",
+        "param_count": 0,
+        "is_variadic": false,
+        "returns_error": true
+      },
+      {
+        "pkg": "errorcode",
+        "rel_dir": "servers/forge-agent/infra/errorcode",
+        "file": "servers/forge-agent/infra/errorcode/error.go",
+        "line": 33,
+        "end_line": 38,
+        "receiver": "Error",
+        "name": "Unwrap",
+        "param_count": 0,
+        "is_variadic": false,
+        "returns_error": true
+      },
+      {
+        "pkg": "errorcode",
+        "rel_dir": "servers/forge-agent/infra/errorcode",
+        "file": "servers/forge-agent/infra/errorcode/error.go",
+        "line": 51,
+        "end_line": 64,
+        "name": "WithCause",
+        "param_count": 2,
+        "is_variadic": false,
+        "returns_error": false
+      },
+      {
+        "pkg": "errorcode",
+        "rel_dir": "servers/forge-agent/infra/errorcode",
+        "file": "servers/forge-agent/infra/errorcode/error.go",
+        "line": 67,
+        "end_line": 92,
+        "name": "Wrap",
+        "param_count": 2,
+        "is_variadic": false,
+        "returns_error": true
+      },
+      {
+        "pkg": "langfuse",
+        "rel_dir": "servers/forge-agent/infra/telemetry/langfuse",
+        "file": "servers/forge-agent/infra/telemetry/langfuse/generation.go",
+        "line": 145,
+        "end_line": 150,
+        "name": "WrapGenerationModel",
+        "param_count": 2,
+        "is_variadic": false,
+        "returns_error": false
+      }
+    ],
+    "interface_implementations": [],
+    "error_boundary_alerts": [
+      {
+        "file": "servers/forge-agent/infra/errorcode/error.go",
+        "line": 67,
+        "func": "Wrap",
+        "kind": "error_remap_helper",
+        "detail": [
+          "errors.As",
+          "errors.Is(context.Canceled)",
+          "errors.Is(context.DeadlineExceeded)",
+          "errors.Is(fs.ErrNotExist)",
+          "errors.Is(fs.ErrPermission)"
+        ]
+      },
+      {
+        "file": "servers/forge-agent/platform/moderation/ace/reviewer.go",
+        "line": 409,
+        "func": "(client).wrapCode",
+        "kind": "error_remap_helper",
+        "detail": [
+          "errorcode.Errorf(errorcode.ErrModerationUnavailable)",
+          "errorcode.WithCause(errorcode.ErrModerationMisconfigured)"
+        ]
+      },
+      {
+        "file": "servers/forge-agent/sandbox/cloudsandbox/ags_snapshot_build.go",
+        "line": 541,
+        "func": "agsWrapFileErr",
+        "kind": "error_remap_helper",
+        "detail": [
+          "errorcode.Errorf(errorcode.ErrFileOperationFailed)",
+          "errorcode.WithCause(errorcode.ErrFileOperationFailed)"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "verifier_version": "v4.0-unified",
+  "pack_dir": "/data/project/jsonhcs/AgentBase/unified-onboarding-l6/packs/Web",
+  "repo": "/data/project/Web",
+  "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+  "exit_code": 0,
+  "errors": 0,
+  "error_list": [],
+  "md_files": 13,
+  "checked_links": 45,
+  "checked_paths": 153,
+  "checked_lines": 189,
+  "checked_anchors": 23,
+  "checked_md_diff_anchors": 486,
+  "unauthorized_md_regression_drops": 0,
+  "doc_consistency_errors": 0,
+  "v4_strict_errors": 0
+}

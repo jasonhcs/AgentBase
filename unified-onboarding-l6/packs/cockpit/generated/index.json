@@ -1,0 +1,27 @@
+{
+  "index_version": "v4.0-two-stage",
+  "generated_at": "2026-12-27T13:16:46.438921+00:00",
+  "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
+  "usage_protocol": "TWO-STAGE RETRIEVAL: Stage 1 read AGENTS.md + index.json + 1-2 hit docs (<=4 pack reads); Stage 2 ALWAYS jump 1-hop to cited source `path:line` anchors (via resolve_context.py or read_file) before editing code or answering conditional semantics.",
+  "doc_toc": {
+    "AGENTS.md": ["自动盘点分母基线", "核心入口索引"],
+    "architecture.md": ["1. 真实装配入口与分层（栏 1）", "2. 特例边界与切斯特顿栅栏（栏 2 & 栏 3）", "3. 最小验证命令（栏 4）"],
+    "details/auto-explicit-truths.md": ["1. 工程可审计业务表面分母（Surface Denominator）", "6. 独立静态契约/巡检脚本"]
+  },
+  "doc_has_exception_or_cross_repo": {
+    "AGENTS.md": false,
+    "architecture.md": true,
+    "details/auto-explicit-truths.md": false
+  },
+  "guard_tests": {},
+  "routes": {
+    "/api/health": ["architecture.md"]
+  },
+  "redis_keys": {},
+  "env_vars": {},
+  "symbols": {
+    "registerRoutes": ["architecture.md"],
+    "runId": ["architecture.md"],
+    "workspaceRelFor": ["architecture.md"]
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "generated_at": "2026-12-27T13:16:06.410004+00:00",
+  "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+  "go_modules": {
+    "backend": {"app": {"packages": 101, "packages_with_tests": 62, "test_files": 423, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./app/..."}, "biz": {"packages": 18, "packages_with_tests": 16, "test_files": 481, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./biz/..."}, "component": {"packages": 91, "packages_with_tests": 81, "test_files": 229, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./component/..."}, "config": {"packages": 1, "packages_with_tests": 1, "test_files": 41, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./config/..."}, "proto": {"packages": 10, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./proto/..."}, "tools": {"packages": 2, "packages_with_tests": 1, "test_files": 1, "minimal_command": "cd backend && go test -mod=readonly -short -count=1 ./tools/..."}}
+  },
+  "standalone_python_tests": [
+    "backend/scripts/ace_async_test.py",
+    "backend/scripts/ace_realbackend_test.py",
+    "script/test_project_migrate.py",
+    "script/test_project_migrate_artifacts.py",
+    "script/test_project_migrate_copy.py",
+    "script/test_project_migrate_link.py",
+    "script/test_project_migrate_publish.py",
+    "script/test_project_migrate_refs.py",
+    "script/test_project_migrate_restore.py",
+    "script/test_project_migrate_target.py",
+    "tools/fbx-tools/tests/test_glb.py",
+    "tools/fbx-tools/tests/test_glb_extensions.py",
+    "tools/fbx-tools/tests/test_glb_gif.py",
+    "tools/fbx-tools/tests/test_glb_parity.py"
+  ],
+  "standalone_js_verify_or_test_scripts": [
+    "frontend/src/components/SkillCenter/__tests__/skillCenterParity.test.ts",
+    "frontend/src/components/aigc/__tests__/aigcParity.test.ts",
+    "frontend/src/components/resources/__tests__/resourceParity.test.ts",
+    "frontend/src/ops/pages/SchoolContent/readExpertBundle.test.ts",
+    "frontend/src/ops/pages/SchoolContent/readExpertBundle.ts",
+    "frontend/src/ops/pages/SchoolContent/readSkillBundle.test.ts",
+    "frontend/src/ops/pages/SchoolContent/readSkillBundle.ts",
+    "frontend/src/styles/__tests__/craftTokenParity.test.ts",
+    "frontend/src/utils/customMaterials/contract.ts",
+    "script/test-chathost-master-parity-e2e.mjs",
+    "script/verify-parity-contracts.mjs",
+    "script/verify-ui-parity.mjs"
+  ],
+  "node_test_scripts": {
+    "backend/app/mainserver/publish-review-worker/package.json": ["test"],
+    "backend/app/webapi/page/package.json": ["build", "clean", "dev", "lint", "preview"],
+    "backend/game/js-ds-shell/package.json": ["pack", "postinstall", "start", "test"],
+    "frontend/package.json": ["build", "build:dev", "build:pre", "build:prod", "dev", "local", "preview", "preview:assistant-workflow", "serve", "start", "test", "test:watch", "theme:preview", "typecheck"]
+  }
+}

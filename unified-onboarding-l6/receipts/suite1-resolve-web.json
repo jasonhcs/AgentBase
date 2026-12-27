@@ -1,0 +1,243 @@
+{
+  "resolver_version": "v4.0-two-stage",
+  "query": "ActiveRunReaper StreamStore run:active",
+  "stage1_pack_reads_count": 4,
+  "stage1_pack_files_read": [
+    "AGENTS.md",
+    "generated/index.json",
+    "data-model.md",
+    "core-flows.md"
+  ],
+  "stage1_matched_docs": [
+    {
+      "doc": "data-model.md",
+      "score": 60,
+      "excerpts": [
+        "| `webapiOwnedTables()` | `backend/app/webapi/model/migrate.go:34-98` | **27** 表 | **软失败**（逐表容错 + 回填 `BackfillCreatorStats`/`BackfillDefaultShareReason`） |\n| `MigrateChatHostOwnedTables()` | `backend/app/chathost/model/model.go:16-29` | **1** 表（`chat_host_run_usages`） | 硬失败（`chathost` 启动只读跑 `CheckContextSchema`） |\n\n### `app/migrate` 执行顺序与 `-only` 白名单（`backend/app/migrate/main.go:43-262`）",
+        "| **账号与权限** | `users` (biz)、`ops_admin_members` (biz)、`account_deregister_records` (biz) | `users`: PK `ID`, UK `idx_user_openid`, UK `StaffID`；`ops_admin_members`: UK `uk_oam_user_id`；`account_deregister_records`: UK `uk_deregister_dedup` | `user_service` / `ops_perm`；注销用户一律 401（含 `/me`） |\n| **会话与版本** | `conversations`, `messages`, `versions`, `agent_artifact_commits` (biz)；`chat_host_run_usages` (chathost) | `conversations`/`messages`: PK `ID` (varchar64)；`versions`: PK `VersionID`；`agent_artifact_commits`: PK `RunID`；`chat_host_run_usages`: PK `AssistantMessageID` | 版本号在 `conversations` 行锁内 `Unscoped MAX(version)+1` 不复用；会话上下文/compaction 由 `forge-agent` 维护 |\n| **资源库与引用** | `resources`, `resource_favorites`, `resource_revisions`, `version_resource_refs`, `conversation_resource_refs`, `project_resource_libraries`, `project_resource_library_commands` (biz) | `resource_favorites`: UK `(UserID, ResourceID)`；`resource_revisions`: UK `(ResourceID, RoundNo)`；`conversation_resource_refs`: PK `(ConversationID, ResourceID)`；`project_resource_library_commands`: UK `(ConversationID, RequestID)` | `resource_service` 状态机；ACE SceneID 按来源分流（AIGC 5103 / 上传 115） |\n| **积分域 (15 表)** | `point_accounts`, `point_ledger_entries`, `point_lots`, `point_lot_allocations`, `point_login_reward_ranges`, `point_grant_batches`, `point_grant_batch_users`, `point_holds`, `point_charges`, `point_activities`, `point_rules`, `point_rule_tiers`, `point_scope_users`, `point_rule_switch_logs`, `point_rule_grants` (biz) | `point_accounts`: PK `UserID`；`point_ledger_entries`: UK `IdempotencyKey`；`point_lot_allocations`: PK `(LedgerID, LotID)`；`point_grant_batches`: UK `RequestKey`；`point_holds`: UK `AssistantMessageID`；`point_rule_grants`: UK `(RuleID, UserID, TierKey, PeriodKey)`；`point_charges`: PK `ID`（**无 UK tag**） | **`PointService` 唯一写入口，禁直写 `point_*`**；`occurred_at` 为账务归属时间，禁手工赋 `created_at` |",
+        "| **审核/冷却/小助手** | `aigc_output_violations`, `aigc_generation_cooldowns`, `appeal_records`, `minor_mode_{prompt,event}`, `external_game_text_audit_*`, `assistant_{conversations,messages,profiles}` (biz) | `aigc_output_violations`: UK `ResultKey`；`aigc_generation_cooldowns`: PK `UserID`；`appeal_records`: UK `uk_target_pending`；`assistant_*`: 复合 PK `(ID, UserID)` | 违规按 `ResultKey` 去重；冷却行锁串行累计 |\n| **webapi 独有 27 表** | `announcement_{read,slap_record}`, `api_concurrency_{peak_minute,threshold}`, `dm_{messages,message_deletes,session_state}`, `game_{comments,fav,share_records,view}`, `comment_likes`, `search_record`, `star_keyword*`, `survey_{answer,webhook_log}`, `user_{blocks,follow,messages,privacy_settings,stats}`, `creator_{honors,guest_messages,guest_message_likes}`, `honor_computation_runs`, `nickname_blacklist` | `game_fav` / `game_view` / `game_comments` **无 DB 唯一约束**（应用层去重） | 由 `webapi` 维护；`migrate/AGENTS.md` 列出的 5 张旧申诉/举报表已过时且漏列 6 张新表（见 `hotspots-and-risks.md`） |\n\n> `biz/models/` 中未进 `autoMigrateModels()` 的 7 个带 `TableName()` 模型：`assistant_memories`（旧表）、`game_comments`（webapi 迁表）、`detect_task`/`detect_task_asset`/`review_case`/`infringement_result_log`（`ensureInfringementBackendTables` 兜底）、`notification_template`。",
+        "|---|---|---|\n| `run:events:{runID}` / `run:cancel:{runID}` / `run:finalized:{runID}`（+ `:done:` PubSub）及 `run:meta:{runID}` | 前三者归属 `chathost` `StreamStore`（`stream_store.go`）+ `forge-agent` 写事件流；`run:meta:{runID}` 归属 `bff/stream_consumer.go:36`（非 `stream_store.go`）；`run:finalized:done:{runID}` PubSub 同时唤醒 `chathost` 自身 `WaitRunFinalized` 等待者与跨仓 `forge-agent` `run_finalized.go` | 24h；`MaxLen` ≈200k |\n| `run:steer:receipts:{runID}` | `StreamStore` Lua 单调合并（`unknown(1)<accepted(2)<consumed/not_consumed(3)`） | 随 run 过期 |\n| `run:active:index` / `run:active:{%s}` / `run:finalize:lock:{runID}` / `run:sys_cancel:{runID}` | 活跃 run 集合 / Forge 活性租约（**字面量 `{runID}` Hash Tag**）/ 收尾锁 / 系统取消去重 | 收尾锁 **30s**（`ReadAllEvents` 后单次调 `RenewFinalizeClaim` 续锁，后续同步 `GoalAction` 期间无后台周期自动续租）；系统取消 15s NX |",
+        "| `run:events:{runID}` / `run:cancel:{runID}` / `run:finalized:{runID}`（+ `:done:` PubSub）及 `run:meta:{runID}` | 前三者归属 `chathost` `StreamStore`（`stream_store.go`）+ `forge-agent` 写事件流；`run:meta:{runID}` 归属 `bff/stream_consumer.go:36`（非 `stream_store.go`）；`run:finalized:done:{runID}` PubSub 同时唤醒 `chathost` 自身 `WaitRunFinalized` 等待者与跨仓 `forge-agent` `run_finalized.go` | 24h；`MaxLen` ≈200k |\n| `run:steer:receipts:{runID}` | `StreamStore` Lua 单调合并（`unknown(1)<accepted(2)<consumed/not_consumed(3)`） | 随 run 过期 |\n| `run:active:index` / `run:active:{%s}` / `run:finalize:lock:{runID}` / `run:sys_cancel:{runID}` | 活跃 run 集合 / Forge 活性租约（**字面量 `{runID}` Hash Tag**）/ 收尾锁 / 系统取消去重 | 收尾锁 **30s**（`ReadAllEvents` 后单次调 `RenewFinalizeClaim` 续锁，后续同步 `GoalAction` 期间无后台周期自动续租）；系统取消 15s NX |\n| `chathost:webgoal:ready:{env}` / `chathost:shared-dispatch:{convID}` | Goal 就绪 ZSet + Hash / 派发互斥 | 7d / 短期 |",
+        "| `run:steer:receipts:{runID}` | `StreamStore` Lua 单调合并（`unknown(1)<accepted(2)<consumed/not_consumed(3)`） | 随 run 过期 |\n| `run:active:index` / `run:active:{%s}` / `run:finalize:lock:{runID}` / `run:sys_cancel:{runID}` | 活跃 run 集合 / Forge 活性租约（**字面量 `{runID}` Hash Tag**）/ 收尾锁 / 系统取消去重 | 收尾锁 **30s**（`ReadAllEvents` 后单次调 `RenewFinalizeClaim` 续锁，后续同步 `GoalAction` 期间无后台周期自动续租）；系统取消 15s NX |\n| `chathost:webgoal:ready:{env}` / `chathost:shared-dispatch:{convID}` | Goal 就绪 ZSet + Hash / 派发互斥 | 7d / 短期 |\n| `chat:active:{convID}` / `chat:user:active:{uid}` / `chat:chathost:execution:{env}` | `chattask.Manager` 会话锁 / 用户在途 ZSet / 执行槽 | 5min，每 2min 续租 |"
+      ]
+    },
+    {
+      "doc": "core-flows.md",
+      "score": 24,
+      "excerpts": [
+        "> `last_verified_commit`: `410dab617fdca8c8e14f346a0f2b4a0ba0406a09`  \n> 精确常数、白名单与次要细节见无损附录：[details/gateway-chathost-contracts.md](details/gateway-chathost-contracts.md) · [details/backend-services.md](details/backend-services.md) · [details/frontend-ops-runtime.md](details/frontend-ops-runtime.md)\n\n---",
+        "   - `/` 指令（仅 `compact`/`clear`）：`executeContextCommand` (`LeftPanel.vue:226-269`)，`sessionStorage` 持久化 `operationId` → `POST /api/chathost/context-command`。\n   - Steer 模式：`composables/chat/useChatSteering.ts:74-174` 先入本地队列（`unknown`）并同步 `persistSteer()` → `POST /api/chathost/turns` `{ mode: 'steer' }` → `not_running` 归一 `not_consumed` 退回队首；`unknown` 按 5s 轮询 `session-state?include=steer`（最多 12 次）。\n   - 空闲直发：`stores/chatStore.ts` (`runTask`) → `api/chat.ts:63-76` → `POST /api/chathost/turns` `{ mode: 'send' }`。\n2. **BFF 装配（18 Chat + 17 Scene 路由）**：`backend/app/chathost/internal/transport/router.go:60-88`",
+        "   - Steer 模式：`composables/chat/useChatSteering.ts:74-174` 先入本地队列（`unknown`）并同步 `persistSteer()` → `POST /api/chathost/turns` `{ mode: 'steer' }` → `not_running` 归一 `not_consumed` 退回队首；`unknown` 按 5s 轮询 `session-state?include=steer`（最多 12 次）。\n   - 空闲直发：`stores/chatStore.ts` (`runTask`) → `api/chat.ts:63-76` → `POST /api/chathost/turns` `{ mode: 'send' }`。\n2. **BFF 装配（18 Chat + 17 Scene 路由）**：`backend/app/chathost/internal/transport/router.go:60-88`\n   - 四段式 `TurnInput`（`internal/core/types.go:218-245`）由 `internal/bff/turn_composer.go:103-253` (`prepareTurnInput` + `archiveDocuments`) 装配：`Parts`（text/asset/doc）+ `Capabilities`（skills/expert_ids/expert_definition 按引擎裁剪）+ `Context`（runtime_logs ≤4MiB / orientation / pending_spec_edits / parameter_application）+ `Action`（directives / structured_input）。",
+        "2. **BFF 装配（18 Chat + 17 Scene 路由）**：`backend/app/chathost/internal/transport/router.go:60-88`\n   - 四段式 `TurnInput`（`internal/core/types.go:218-245`）由 `internal/bff/turn_composer.go:103-253` (`prepareTurnInput` + `archiveDocuments`) 装配：`Parts`（text/asset/doc）+ `Capabilities`（skills/expert_ids/expert_definition 按引擎裁剪）+ `Context`（runtime_logs ≤4MiB / orientation / pending_spec_edits / parameter_application）+ `Action`（directives / structured_input）。\n3. **落盘先于发射**：`internal/bff/chat_service.go:830-852`\n   - `saveRunStart`（写 Redis `run:meta:` + DB `chat_host_run_usages`）→ `RegisterActiveRun` → 若 `qPCU>0 && Queue.Enabled` 则非阻塞返回并起 `dispatchQueuedRun`（`bff/model_queue.go:139-250`（区别于 `chattask/model_queue.go`） Lua 抢槽），否则直调 `Forge.StartRun`。",
+        "3. **落盘先于发射**：`internal/bff/chat_service.go:830-852`\n   - `saveRunStart`（写 Redis `run:meta:` + DB `chat_host_run_usages`）→ `RegisterActiveRun` → 若 `qPCU>0 && Queue.Enabled` 则非阻塞返回并起 `dispatchQueuedRun`（`bff/model_queue.go:139-250`（区别于 `chattask/model_queue.go`） Lua 抢槽），否则直调 `Forge.StartRun`。\n4. **HMAC 委托（3 域，动态读 Rainbow 热更密钥）**：`backend/component/agentserver/delegation.go:40-60` + `internal/core/forge_client.go:29-34,110-357`\n   - `forge-agent-web-run-v1.` (`X-Web-Run-Claim`)：`/internal/runs*`, `/internal/project-ops`, `/internal/context-commands`, `/internal/context-state`",
+        "4. **HMAC 委托（3 域，动态读 Rainbow 热更密钥）**：`backend/component/agentserver/delegation.go:40-60` + `internal/core/forge_client.go:29-34,110-357`\n   - `forge-agent-web-run-v1.` (`X-Web-Run-Claim`)：`/internal/runs*`, `/internal/project-ops`, `/internal/context-commands`, `/internal/context-state`\n   - `forge-agent-web-goal-v1.` (`X-Web-Goal-Claim`, TTL 45s, 强制 `body_sha256`)：`/forge_agent/api/goals*`\n   - `forge-agent-web-usage-v1.` (`X-Web-Usage-Claim`, TTL 2m)：`GET forge_agent/internal/run-usage`"
+      ]
+    }
+  ],
+  "stage2_live_source_hops_count": 4,
+  "stage2_live_source_hops": [
+    {
+      "file": "backend/app/webapi/model/migrate.go",
+      "anchor_line": 34,
+      "range": "24-44",
+      "code": "24: import (\n25: \t\"fmt\"\n26: \n27: \t\"git.code.oa.com/trpc-go/trpc-go/log\"\n28: \t\"gorm.io/gorm\"\n29: )\n30: \n31: // webapiOwnedTables —— 只列 webapi 独有的表，避免与 biz/repository.AutoMigrate 重叠。\n32: // 顺序上把从属表（announcement_read / comment_likes / *_answer / survey_webhook_log\n33: // 等）放到父表之后，方便调试时定位依赖问题；生产上 GORM AutoMigrate 不强依赖顺序。\n34: func webapiOwnedTables() []any {\n35: \treturn []any{\n36: \t\t// —— 站内公告已读回执（父表 announcement 由 biz 侧管） ——\n37: \t\t&TbAnnouncementRead{},\n38: \t\t// —— 拍脸公告弹出记录（父表 announcement 由 biz 侧管） ——\n39: \t\t&TbAnnouncementSlapRecord{},\n40: \n41: \t\t// —— API 并发峰值监控 ——\n42: \t\t&TbApiConcurrencyPeakMinute{},\n43: \t\t&TbApiConcurrencyThreshold{},\n44: ",
+      "gopls_symbols": [
+        "webapiOwnedTables Function 34:6-34:23",
+        "MigrateWebapiOwnedTables Function 109:6-109:30",
+        "webapiModelTableName Function 146:6-146:26"
+      ]
+    },
+    {
+      "file": "backend/app/chathost/model/model.go",
+      "anchor_line": 16,
+      "range": "6-26",
+      "code": "6: \t\"fmt\"\n7: \t\"time\"\n8: \n9: \t\"gorm.io/gorm\"\n10: \n11: \t\"lightgameai/backend/biz/models\"\n12: )\n13: \n14: // MigrateChatHostOwnedTables 迁移 chathost 独有表；迁移后验证上下文控制与用量查询所需的表和列。\n15: // ProjectAsset / VersionAssetRef 已升格为平台共享表（biz/repository.AutoMigrate）。\n16: func MigrateChatHostOwnedTables(database *gorm.DB) error {\n17: \tif err := database.AutoMigrate(&RunUsage{}); err != nil {\n18: \t\treturn fmt.Errorf(\"迁移 chathost 表 %T 失败: %w\", &RunUsage{}, err)\n19: \t}\n20: \treturn CheckContextSchema(database)\n21: }\n22: \n23: // CheckContextSchema 仅执行只读列校验，确保滚动发布前 DB schema 已完整就绪。\n24: func CheckContextSchema(database *gorm.DB) error {\n25: \tif err := database.Session(&gorm.Session{QueryFields: true}).Where(\"1 = 0\").Find(&RunUsage{}).Error; err != nil {\n26: \t\treturn fmt.Errorf(\"check chathost schema %T: %w\", &RunUsage{}, err)",
+      "gopls_symbols": [
+        "MigrateChatHostOwnedTables Function 16:6-16:32",
+        "CheckContextSchema Function 24:6-24:24",
+        "ProjectSchemaV1Migrated Constant 32:2-32:25",
+        "ProjectSchemaV2 Constant 33:2-33:17",
+        "BuildProfileLegacyBundle Constant 35:2-35:26",
+        "BuildProfileImportMapV2 Constant 36:2-36:25",
+        "AssetSourceUpload Constant 38:2-38:19",
+        "AssetSourceAIGC Constant 39:2-39:17",
+        "AssetSourceSearch Constant 40:2-40:19",
+        "AssetSourcePublished Constant 41:2-41:22"
+      ]
+    },
+    {
+      "file": "backend/app/migrate/main.go",
+      "anchor_line": 43,
+      "range": "33-53",
+      "code": "33: \n34: \tchathostmodel \"lightgameai/backend/app/chathost/model\"\n35: \twebapimodel \"lightgameai/backend/app/webapi/model\"\n36: \t\"lightgameai/backend/biz/models\"\n37: \t\"lightgameai/backend/biz/repository\"\n38: \t\"lightgameai/backend/biz/service\"\n39: \t\"lightgameai/backend/component/db\"\n40: \t\"lightgameai/backend/config\"\n41: )\n42: \n43: func main() {\n44: \tqqPolicy := flag.Bool(\"qq-publish-policy\", false, \"仅迁移 QQ 发布审核表并清零不支持环境的历史开关\")\n45: \tonly := flag.String(\"only\", \"all\", \"all | game_play_events | ingame_leaderboards | project_resource_libraries | project_resource_library_commands | publish_review_jobs | external_game_audit_attempts | game_share_infos | inspiration_rounds；指定单表时仅迁移 schema，不执行数据回填\")\n46: \tbackfillMobile := flag.Bool(\"backfill-mobile-adaptation\", false, \"仅运行移动端适配标记回填，不执行 schema 迁移\")\n47: \tretryMobile := flag.Bool(\"retry-mobile-adaptation\", false, \"重新扫描已执行过的回填任务，仅补尚未确认的版本\")\n48: \tbackfillTimeout := flag.Duration(\"backfill-timeout\", 5*time.Minute, \"适配标记回填任务的最长运行时间\")\n49: \tmemoryDocsDryRun := flag.Bool(\"assistant-memory-docs-dry-run\", false, \"仅统计老记忆表将生成多少篇新文档，不写库\")\n50: \tmemoryDocs := flag.Bool(\"assistant-memory-docs\", false, \"把老记忆表 1:1 迁移到新文档表，可重复执行\")\n51: \tmemoryEmbeddings := flag.Bool(\"assistant-memory-embeddings\", false, \"为缺少向量的记忆补齐 embedding，可重复执行\")\n52: \tmemoryEmbeddingLimit := flag.Int(\"assistant-memory-embeddings-limit\", 200, \"单次回填的最大条数\")\n53: \tmemoryConsolidate := flag.Bool(\"assistant-memory-consolidate\", false, \"立即跑一轮记忆巩固（合并重复、收敛超期待确认），可重复执行\")",
+      "gopls_symbols": [
+        "main Function 43:6-43:10",
+        "migrationTableOptions Constant 192:7-192:28",
+        "migrationDB Function 194:6-194:17",
+        "validateMobileBackfillMode Function 198:6-198:32",
+        "checkPlayEventSchema Function 213:6-213:26",
+        "migrationTarget Function 232:6-232:21",
+        "validateIsolatedMigrationTarget Function 257:6-257:37",
+        "runAssistantMemoryConsolidate Function 270:6-270:35",
+        "runAssistantMemoryBackfill Function 281:6-281:32"
+      ]
+    },
+    {
+      "file": "backend/app/chathost/internal/transport/router.go",
+      "anchor_line": 60,
+      "range": "50-70",
+      "code": "50: \tPoints          service.PointService\n51: \tSceneGeneration sceneGenerationGate\n52: }\n53: \n54: // NewRouter builds the V2 stateless chathost HTTP router.\n55: func NewRouter(cfg RouterConfig) *mux.Router {\n56: \tch := newChatHandler(cfg)\n57: \tr := mux.NewRouter()\n58: \tr.Use(limitRequestBody)\n59: \tapi := r.PathPrefix(\"/api/chathost\").Subrouter()\n60: \tfor _, rt := range []routeEntry{\n61: \t\t{\"/turns\", ch.Turns, []string{http.MethodPost}},\n62: \t\t{\"/session-state\", ch.SessionState, []string{http.MethodGet}},\n63: \t\t{\"/conversations/{conversation_id}/fab\", ch.FabSettings, []string{http.MethodGet, http.MethodPut}},\n64: \t\t{\"/stream\", ch.ChatStream, []string{http.MethodGet, http.MethodHead}},\n65: \t\t{\"/cancel\", ch.CancelSending, []string{http.MethodPost}},\n66: \t\t{\"/debug-fault\", ch.DebugFault, []string{http.MethodPost}},\n67: \t\t{\"/cancel-model-queue\", ch.CancelModelQueue, []string{http.MethodPost}},\n68: \t\t{\"/context-command\", ch.ContextCommand, []string{http.MethodPost}},\n69: \t\t{\"/art-skills\", ch.ArtCatalog, []string{http.MethodGet}},\n70: \t\t{\"/goal\", ch.Goal, []string{http.MethodGet, http.MethodPost}},",
+      "gopls_symbols": [
+        "maxRequestBodyBytes Constant 26:2-26:21",
+        "chatSendEvent Constant 27:2-27:15",
+        "sceneSendEvent Constant 28:2-28:16",
+        "sseHeartbeatInterval Constant 29:2-29:22",
+        "routeEntry Struct 32:6-32:16",
+        "fn Field 34:2-34:4",
+        "methods Field 35:2-35:9",
+        "path Field 33:2-33:6",
+        "RouterConfig Struct 39:6-39:18",
+        "Admission Field 40:2-40:11"
+      ]
+    }
+  ],
+  "compiler_ast_matches": {
+    "functions": [
+      {
+        "pkg": "aigcmetric",
+        "rel_dir": "backend/app/aigc/internal/aigcmetric",
+        "file": "backend/app/aigc/internal/aigcmetric/metric.go",
+        "line": 52,
+        "end_line": 59,
+        "name": "ReportPipelineRun",
+        "param_count": 1,
+        "is_variadic": false,
+        "returns_error": false
+      },
+      {
+        "pkg": "queue",
+        "rel_dir": "backend/app/aigc/internal/queue",
+        "file": "backend/app/aigc/internal/queue/env_takeover.go",
+        "line": 64,
+        "end_line": 113,
+        "receiver": "envTakeover",
+        "name": "runOnce",
+        "param_count": 2,
+        "is_variadic": false,
+        "returns_error": false
+      },
+      {
+        "pkg": "queue",
+        "rel_dir": "backend/app/aigc/internal/queue",
+        "file": "backend/app/aigc/internal/queue/metrics.go",
+        "line": 8,
+        "end_line": 17,
+        "name": "reportPipelineRun",
+        "param_count": 3,
+        "is_variadic": false,
+        "returns_error": false
+      },
+      {
+        "pkg": "queue",
+        "rel_dir": "backend/app/aigc/internal/queue",
+        "file": "backend/app/aigc/internal/queue/queue.go",
+        "line": 365,
+        "end_line": 375,
+        "name": "resolveEffectWorkerRuntime",
+        "param_count": 0,
+        "is_variadic": false,
+        "returns_error": false
+      },
+      {
+        "pkg": "queue",
+        "rel_dir": "backend/app/aigc/internal/queue",
+        "file": "backend/app/aigc/internal/queue/resource_aigc_tlog.go",
+        "line": 77,
+        "end_line": 88,
+        "name": "aigcRunGenerated",
+        "param_count": 1,
+        "is_variadic": false,
+        "returns_error": false
+      },
+      {
+        "pkg": "queue",
+        "rel_dir": "backend/app/aigc/internal/queue",
+        "file": "backend/app/aigc/internal/queue/resource_processor.go",
+        "line": 209,
+        "end_line": 211,
+        "receiver": "ResourceProcessor",
+        "name": "runResourceTask",
+        "param_count": 3,
+        "is_variadic": false,
+        "returns_error": true
+      }
+    ],
+    "interface_implementations": [
+      {
+        "interface": "queue.WorkerStatusProvider",
+        "iface_file": "backend/app/aigc/internal/queue/worker_status.go",
+        "implementer": "queue.Runtime",
+        "impl_file": "backend/app/aigc/internal/queue/queue.go",
+        "methods": [
+          "WorkerStatus"
+        ]
+      }
+    ],
+    "error_boundary_alerts": [
+      {
+        "file": "backend/app/chathost/internal/bff/chat_queue_cancel.go",
+        "line": 209,
+        "func": "(ChatService).failAsyncRun",
+        "kind": "swallowed_blank_assign",
+        "detail": [
+          "_ = FailParameterApplicationForTask(...)"
+        ]
+      },
+      {
+        "file": "backend/app/chathost/internal/bff/chat_queue_cancel.go",
+        "line": 214,
+        "func": "(ChatService).failAsyncRun",
+        "kind": "swallowed_blank_assign",
+        "detail": [
+          "_ = UnregisterActiveRun(...)"
+        ]
+      },
+      {
+        "file": "backend/app/chathost/internal/bff/chat_queue_cancel.go",
+        "line": 470,
+        "func": "(ChatService).cancelRun",
+        "kind": "swallowed_blank_assign",
+        "detail": [
+          "_ = MarkRunCancelled(...)"
+        ]
+      },
+      {
+        "file": "backend/app/chathost/internal/bff/chat_queue_cancel.go",
+        "line": 474,
+        "func": "(ChatService).cancelRun",
+        "kind": "swallowed_blank_assign",
+        "detail": [
+          "_ = PublishCancelRequestWithTask(...)"
+        ]
+      },
+      {
+        "file": "backend/app/chathost/internal/bff/chat_service.go",
+        "line": 958,
+        "func": "(ChatService).abortUnstartedRun",
+        "kind": "swallowed_blank_assign",
+        "detail": [
+          "_ = MarkRunFinalized(...)"
+        ]
+      },
+      {
+        "file": "backend/app/chathost/internal/bff/chat_service.go",
+        "line": 959,
+        "func": "(ChatService).abortUnstartedRun",
+        "kind": "swallowed_blank_assign",
+        "detail": [
+          "_ = UnregisterActiveRun(...)"
+        ]
+      }
+    ]
+  }
+}

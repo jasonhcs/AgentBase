@@ -1,0 +1,39 @@
+version: 1
+target: api
+units:
+  db:
+    kind: dependency
+    runtime: postgres@16
+    needs: []
+    evidence: ["api/storage.py:8 PostgreSQL driver", "版本 16 为环境假设"]
+  migrate:
+    kind: init
+    root: api
+    runtime: python@3.12
+    build:
+      - ["python", "-m", "pip", "install", "-r", "requirements.txt"]
+    command: ["alembic", "upgrade", "head"]
+    needs: [db]
+    bindings: { DATABASE_URL: "connection:db" }
+    evidence: ["api/alembic.ini:1", "api/alembic/env.py:12"]
+  api:
+    kind: service
+    root: api
+    runtime: python@3.12
+    build:
+      - ["python", "-m", "pip", "install", "-r", "requirements.txt"]
+    command: ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+    port: 8000
+    needs: [db, migrate]
+    bindings: { DATABASE_URL: "connection:db" }
+    evidence: ["api/app.py:6 FastAPI", "api/requirements.txt:2 uvicorn", "api/storage.py:8 DATABASE_URL"]
+probes:
+  - id: read-item
+    kind: http-json
+    against: api
+    path: "/items/{fixture.id}"
+    covers: [db]
+    fixture: isolated-item
+    expect: item-id-and-marker-match
+    timeoutSeconds: 20
+    evidence: "api/app.py:32 GET /items/{id} -> storage.get_item"

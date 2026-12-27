@@ -1,0 +1,44 @@
+{
+  "generated_at": "2026-12-27T13:16:01.602290+00:00",
+  "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+  "go_modules": {
+    "scripts/ci/gdp-cli": {"cmd": {"packages": 1, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd scripts/ci/gdp-cli && go test -mod=readonly -short -count=1 ./cmd/..."}, "internal": {"packages": 4, "packages_with_tests": 4, "test_files": 6, "minimal_command": "cd scripts/ci/gdp-cli && go test -mod=readonly -short -count=1 ./internal/..."}},
+    "scripts/ci/reload-agent": {"root": {"packages": 1, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd scripts/ci/reload-agent && go test -mod=readonly -short -count=1 ."}},
+    "servers/doc-sync": {"internal": {"packages": 9, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd servers/doc-sync && go test -mod=readonly -short -count=1 ./internal/..."}, "repo": {"packages": 1, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd servers/doc-sync && go test -mod=readonly -short -count=1 ./repo/..."}, "root": {"packages": 1, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd servers/doc-sync && go test -mod=readonly -short -count=1 ."}},
+    "servers/forge-agent": {"api": {"packages": 6, "packages_with_tests": 5, "test_files": 9, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./api/..."}, "capabilities": {"packages": 17, "packages_with_tests": 14, "test_files": 61, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./capabilities/..."}, "deploy": {"packages": 1, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./deploy/..."}, "domain": {"packages": 12, "packages_with_tests": 7, "test_files": 24, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./domain/..."}, "infra": {"packages": 13, "packages_with_tests": 13, "test_files": 32, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./infra/..."}, "internal": {"packages": 3, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./internal/..."}, "orchestration": {"packages": 5, "packages_with_tests": 5, "test_files": 62, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./orchestration/..."}, "platform": {"packages": 4, "packages_with_tests": 4, "test_files": 6, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./platform/..."}, "quality": {"packages": 1, "packages_with_tests": 1, "test_files": 6, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./quality/..."}, "root": {"packages": 1, "packages_with_tests": 1, "test_files": 4, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ."}, "runtime": {"packages": 15, "packages_with_tests": 15, "test_files": 85, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./runtime/..."}, "sandbox": {"packages": 2, "packages_with_tests": 2, "test_files": 22, "minimal_command": "cd servers/forge-agent && go test -mod=readonly -short -count=1 ./sandbox/..."}},
+    "servers/wecom-bot": {"internal": {"packages": 1, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd servers/wecom-bot && go test -mod=readonly -short -count=1 ./internal/..."}, "logic": {"packages": 9, "packages_with_tests": 2, "test_files": 2, "minimal_command": "cd servers/wecom-bot && go test -mod=readonly -short -count=1 ./logic/..."}, "repo": {"packages": 2, "packages_with_tests": 1, "test_files": 1, "minimal_command": "cd servers/wecom-bot && go test -mod=readonly -short -count=1 ./repo/..."}, "root": {"packages": 1, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd servers/wecom-bot && go test -mod=readonly -short -count=1 ."}, "service": {"packages": 1, "packages_with_tests": 0, "test_files": 0, "minimal_command": "cd servers/wecom-bot && go test -mod=readonly -short -count=1 ./service/..."}}
+  },
+  "standalone_python_tests": [
+    ".ci/test_deploy.py",
+    ".cursor/skills/ops-debug/scripts/test_ops_debug.py",
+    "servers/forge-agent/deploy/docker/local-dev/batch-run/tests/test_outline.py",
+    "servers/forge-agent/deploy/docker/local-dev/batch-run/tests/test_run_batch.py",
+    "servers/forge-agent/deploy/docker/local-dev/batch-run/tests/test_sse_parse.py",
+    "servers/forge-agent/tests/js-scene-assets/python/test_check_scene_contract.py",
+    "servers/forge-agent/tests/js-scene-assets/python/test_check_scene_resource_urls.py",
+    "servers/forge-agent/tests/js-scene-assets/python/test_project_tilemaps.py",
+    "servers/forge-agent/tests/js-scene-assets/python/test_terrain_contract.py"
+  ],
+  "standalone_js_verify_or_test_scripts": [
+    "servers/auto-evolve-new/src/goal/contracts.ts",
+    "servers/auto-evolve-new/src/judge/action-verify.ts",
+    "servers/auto-evolve-new/src/loops/agent-loop/contracts.ts",
+    "servers/auto-evolve-new/src/loops/agent-loop/evolve/induce/contracts.ts",
+    "servers/auto-evolve-new/src/loops/agent-loop/evolve/verify.ts",
+    "servers/auto-evolve-new/src/loops/agent-loop/retry-contracts.ts",
+    "servers/auto-evolve-new/test/contracts.test.ts",
+    "servers/auto-evolve-new/test/goal/contracts.test.ts",
+    "servers/auto-evolve-new/test/loops/evolve-verify.test.ts",
+    "servers/token-usage-dashboard/server/src/api/routes/verify.ts",
+    "servers/token-usage-dashboard/server/src/sources/forgeAgentVerifyClient.ts"
+  ],
+  "node_test_scripts": {
+    "servers/auto-evolve-new/package.json": ["api", "build", "build:web", "cleanup:local", "evolve:smoke", "memory:induce", "memory:setup", "replay", "start:local", "stop:local", "temporal:history", "test", "worker:evaluation", "worker:integration", "worker:workflow"],
+    "servers/auto-evolve/server/package.json": ["build", "dev", "format", "lint", "migrate", "start", "test"],
+    "servers/auto-evolve/web/package.json": ["build", "dev", "format", "lint", "preview"],
+    "servers/sre-dashboard/server/package.json": ["build", "dev", "format", "lint", "migrate", "start", "test"],
+    "servers/sre-dashboard/web/package.json": ["build", "dev", "format", "lint", "preview"],
+    "servers/token-usage-dashboard/server/package.json": ["backfill", "build", "dev", "format", "lint", "migrate", "pull:once", "start", "test"],
+    "servers/token-usage-dashboard/web/package.json": ["build", "dev", "format", "lint", "preview"]
+  }
+}

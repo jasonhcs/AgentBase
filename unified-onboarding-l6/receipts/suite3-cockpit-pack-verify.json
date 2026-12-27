@@ -1,0 +1,18 @@
+{
+  "verifier_version": "v4.0-unified",
+  "pack_dir": "/data/project/jsonhcs/AgentBase/unified-onboarding-l6/packs/cockpit",
+  "repo": "/data/tmp/agentbase_cockpit_snap_08ac9fdb",
+  "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
+  "exit_code": 0,
+  "errors": 0,
+  "error_list": [],
+  "md_files": 3,
+  "checked_links": 1,
+  "checked_paths": 9,
+  "checked_lines": 7,
+  "checked_anchors": 0,
+  "checked_md_diff_anchors": 0,
+  "unauthorized_md_regression_drops": 0,
+  "doc_consistency_errors": 0,
+  "v4_strict_errors": 0
+}

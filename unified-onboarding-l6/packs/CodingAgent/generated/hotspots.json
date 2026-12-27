@@ -1,0 +1,53 @@
+{
+  "generated_at": "2026-12-27T13:15:59.644527+00:00",
+  "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+  "window_commits": 500,
+  "active_prod_top25": [
+    {"path": "servers/forge-agent/orchestration/webv2/orchestrator.go", "commits": 49, "fixes": 32, "lines": 965, "score": 8038.5},
+    {"path": "servers/forge-agent/orchestration/webv2/chat_driver.go", "commits": 32, "fixes": 18, "lines": 718, "score": 2297.6},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/ags_executor.go", "commits": 24, "fixes": 13, "lines": 941, "score": 1693.8},
+    {"path": "servers/forge-agent/orchestration/chat/run.go", "commits": 23, "fixes": 11, "lines": 885, "score": 1323.1},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/ags_ops.go", "commits": 20, "fixes": 11, "lines": 820, "score": 1066.0},
+    {"path": "servers/forge-agent/runtime/agent/assembly.go", "commits": 18, "fixes": 8, "lines": 828, "score": 745.2},
+    {"path": "servers/forge-agent/capabilities/tools/visualqa/tool.go", "commits": 12, "fixes": 9, "lines": 996, "score": 657.4},
+    {"path": "servers/forge-agent/orchestration/chat/web_conv_state.go", "commits": 13, "fixes": 11, "lines": 613, "score": 518.0},
+    {"path": "servers/forge-agent/orchestration/chat/engine.go", "commits": 14, "fixes": 7, "lines": 786, "score": 495.2},
+    {"path": "servers/forge-agent/capabilities/tools/visualqa/assets/game_visual_qa.mjs", "commits": 7, "fixes": 4, "lines": 2110, "score": 443.1},
+    {"path": "servers/forge-agent/sandbox/adapter/adapter.go", "commits": 10, "fixes": 7, "lines": 957, "score": 430.7},
+    {"path": "servers/forge-agent/api/webv2/handler.go", "commits": 22, "fixes": 8, "lines": 325, "score": 357.5},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/snapshot_ops.go", "commits": 11, "fixes": 6, "lines": 801, "score": 352.4},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/gates_archive.go", "commits": 12, "fixes": 9, "lines": 533, "score": 351.8},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/types.go", "commits": 17, "fixes": 10, "lines": 344, "score": 350.9},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/ags_snapshot_build.go", "commits": 11, "fixes": 7, "lines": 550, "score": 272.2},
+    {"path": "servers/forge-agent/orchestration/webv2/skill_toolbox.go", "commits": 14, "fixes": 7, "lines": 429, "score": 270.3},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/ags_hydrate.go", "commits": 10, "fixes": 7, "lines": 554, "score": 249.3},
+    {"path": "servers/forge-agent/orchestration/webv2/preview.go", "commits": 9, "fixes": 8, "lines": 521, "score": 234.4},
+    {"path": "servers/forge-agent/api/webv2_wire.go", "commits": 17, "fixes": 6, "lines": 290, "score": 197.2},
+    {"path": "servers/forge-agent/capabilities/tools/cards.go", "commits": 10, "fixes": 3, "lines": 778, "score": 194.5},
+    {"path": "servers/forge-agent/orchestration/webv2/mobile_router.go", "commits": 12, "fixes": 9, "lines": 276, "score": 182.2},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/ags_preview.go", "commits": 10, "fixes": 8, "lines": 344, "score": 172.0},
+    {"path": "servers/forge-agent/orchestration/webv2/types.go", "commits": 16, "fixes": 8, "lines": 207, "score": 165.6},
+    {"path": "servers/forge-agent/orchestration/webv2/stream_bus.go", "commits": 11, "fixes": 6, "lines": 350, "score": 154.0}
+  ],
+  "test_hotspots_top15": [
+    {"path": "servers/forge-agent/orchestration/webv2/orchestrator_test.go", "commits": 28, "lines": 2489},
+    {"path": "servers/forge-agent/api/webv2/handler_test.go", "commits": 14, "lines": 806},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/ags_executor_test.go", "commits": 12, "lines": 1437},
+    {"path": "servers/forge-agent/embed_static_test.go", "commits": 10, "lines": 92},
+    {"path": "servers/forge-agent/orchestration/chat/web_conv_state_test.go", "commits": 9, "lines": 371},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/snapshot_ops_test.go", "commits": 9, "lines": 335},
+    {"path": "servers/forge-agent/capabilities/tools/visualqa/tool_test.go", "commits": 8, "lines": 744},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/ags_agents_context_test.go", "commits": 8, "lines": 685},
+    {"path": "servers/forge-agent/sandbox/adapter/adapter_test.go", "commits": 8, "lines": 650},
+    {"path": "servers/forge-agent/orchestration/chat/structured_input_test.go", "commits": 7, "lines": 238},
+    {"path": "servers/forge-agent/sandbox/cloudsandbox/gates_test.go", "commits": 7, "lines": 441},
+    {"path": "servers/forge-agent/orchestration/webv2/mobile_phase_test.go", "commits": 7, "lines": 540},
+    {"path": "servers/forge-agent/infra/config/runtime_context_test.go", "commits": 7, "lines": 164},
+    {"path": "servers/forge-agent/runtime/agent/goal_experts_test.go", "commits": 6, "lines": 618},
+    {"path": "servers/forge-agent/capabilities/tools/mobile_planning_test.go", "commits": 6, "lines": 358}
+  ],
+  "true_reverts": [
+    {"commit": "ae1622220", "subject": "Revert \"fix(webv2): [M3-12] 接入按需业务源码指纹门控、visualqa 采集快通道与同沙箱快照原子切换 --bug=167984046\""},
+    {"commit": "56f7ce9e5", "subject": "revert(webv2): 回退 M1-16 重新生成跨仓单步回滚与水位计数以对齐 release 行为 --bug=167574966"}
+  ]
+}

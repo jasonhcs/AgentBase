@@ -1,0 +1,25 @@
+{
+  "verifier_version": "v4.0-unified",
+  "pack_dir": "/data/project/jsonhcs/AgentBase/unified-onboarding-l6/packs/Web",
+  "repo": "/data/project/Web",
+  "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+  "exit_code": 1,
+  "errors": 6,
+  "error_list": [
+    "STALE_COMMIT_SHA in generated/backend-inventory.json: 410dab617fdca8c8e14f346a0f2b4a0ba0406a09 not in ['7abe640f4d9bddef81de1808ae5869f8c291b869']",
+    "STALE_COMMIT_SHA in generated/chathost-gateway-constants.json: 410dab617fdca8c8e14f346a0f2b4a0ba0406a09 not in ['7abe640f4d9bddef81de1808ae5869f8c291b869']",
+    "STALE_COMMIT_SHA in generated/findings.json: 410dab617fdca8c8e14f346a0f2b4a0ba0406a09 not in ['7abe640f4d9bddef81de1808ae5869f8c291b869']",
+    "STALE_COMMIT_SHA in generated/frontend-inventory.json: 410dab617fdca8c8e14f346a0f2b4a0ba0406a09 not in ['7abe640f4d9bddef81de1808ae5869f8c291b869']",
+    "STALE_COMMIT_SHA in generated/schema-inventory.json: 410dab617fdca8c8e14f346a0f2b4a0ba0406a09 not in ['7abe640f4d9bddef81de1808ae5869f8c291b869']",
+    "CAPACITY_EXCEEDED Tier 3: generated/surface-denominator.json is 46199 bytes (>40960)"
+  ],
+  "md_files": 13,
+  "checked_links": 45,
+  "checked_paths": 153,
+  "checked_lines": 189,
+  "checked_anchors": 23,
+  "checked_md_diff_anchors": 486,
+  "unauthorized_md_regression_drops": 0,
+  "doc_consistency_errors": 0,
+  "v4_strict_errors": 0
+}

@@ -1,0 +1,214 @@
+{
+  "generated_at": "2026-12-24T05:03:48.420624+00:00",
+  "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+  "finding_count": 23,
+  "findings": [
+    {
+      "id": "B-01",
+      "severity": "P0",
+      "kind": "errcode_collision",
+      "file": "backend/biz/errcode/errcode.go",
+      "line": 105,
+      "expect_regex": "10001",
+      "summary": "Duplicate error code 10001 (ErrInvalidParam / ErrPlaytestFull) and 10145-10150 collisions"
+    },
+    {
+      "id": "B-01b",
+      "severity": "P0",
+      "kind": "errcode_collision",
+      "file": "backend/biz/errcode/errcode.go",
+      "line": 192,
+      "expect_regex": "10145",
+      "summary": "Duplicate error codes 10145-10148 & 10150 (WeChat binding vs invite/KOL)"
+    },
+    {
+      "id": "B-02",
+      "severity": "P0",
+      "kind": "deadlock_risk",
+      "file": "backend/biz/service/point_billing.go",
+      "line": 400,
+      "expect_regex": "SetRefundSettled|settle|LockAccount",
+      "summary": "AB-BA lock order reversal between consume/RetryConsume and Refund/RefundConsume"
+    },
+    {
+      "id": "B-03",
+      "severity": "P0",
+      "kind": "validation_bypass",
+      "file": "backend/biz/repository/version_repository.go",
+      "line": 236,
+      "expect_regex": "ExplicitVersionID|IdempotentReplay",
+      "summary": "ExplicitVersionID short-circuits before ArtifactCommit & ExpectedBaseVersionID checks"
+    },
+    {
+      "id": "B-04",
+      "severity": "P0",
+      "kind": "orphan_run_risk",
+      "file": "backend/app/chathost/internal/bff/chat_service.go",
+      "line": 850,
+      "expect_regex": "StartRun",
+      "summary": "Forge.StartRun HTTP timeout frees lock & marks finalized while Forge may still run"
+    },
+    {
+      "id": "B-05",
+      "severity": "P0",
+      "kind": "lock_ttl_bug",
+      "file": "backend/app/chathost/internal/bff/stream_consumer.go",
+      "line": 453,
+      "expect_regex": "TryClaimRunFinalize|Finalize",
+      "summary": "FinalizeRun 30s lock has no renewal while synchronous GoalAction pause timeout is 60s"
+    },
+    {
+      "id": "B-06",
+      "severity": "P0",
+      "kind": "nil_panic",
+      "file": "backend/app/chathost/internal/bff/chat_service.go",
+      "line": 229,
+      "expect_regex": "ReadRunCancelled",
+      "summary": "SubmitTurn(mode=auto) calls ReadRunCancelled without nil check on s.cfg.Streams"
+    },
+    {
+      "id": "B-07",
+      "severity": "P0",
+      "kind": "logic_bug",
+      "file": "backend/biz/service/play_user_session.go",
+      "line": 380,
+      "expect_regex": "judgeLogin|Gated|Instructions",
+      "summary": "PlayEnterUser drops resp.Instructions when judgeLogin gates user"
+    },
+    {
+      "id": "B-08",
+      "severity": "P0",
+      "kind": "fail_open_bug",
+      "file": "backend/biz/service/minor_user_session.go",
+      "line": 329,
+      "expect_regex": "Warn|return out",
+      "summary": "Minor user session lock timeout / Redis error falls through open"
+    },
+    {
+      "id": "B-09",
+      "severity": "P0",
+      "kind": "route_bug",
+      "file": "frontend/server.js",
+      "line": 45,
+      "expect_regex": "app\\.get\\('\\*'",
+      "summary": "app.get('*') registered before app.get('/health'), breaking /health"
+    },
+    {
+      "id": "B-10",
+      "severity": "P0",
+      "kind": "runtime_typeerror",
+      "file": "frontend/src/api/http.ts",
+      "line": 427,
+      "expect_regex": "gatewayReload",
+      "summary": "gatewayReload() returns undefined causing upper layer response.data TypeError"
+    },
+    {
+      "id": "R-01",
+      "severity": "P1",
+      "kind": "data_loss_risk",
+      "file": "backend/biz/service/minor_user_session.go",
+      "line": 355,
+      "expect_regex": "JudgeTiming",
+      "summary": "Settlement deletes Redis session before HTTP JudgeTiming using request ctx"
+    },
+    {
+      "id": "R-06",
+      "severity": "P1",
+      "kind": "data_race",
+      "file": "backend/app/webapi/config/rainbow.go",
+      "line": 130,
+      "expect_regex": "AppExtConfig",
+      "summary": "Non-atomic struct hot-reload assignment on AppExtConfig"
+    },
+    {
+      "id": "R-07",
+      "severity": "P1",
+      "kind": "cron_bug",
+      "file": "backend/app/audit/main.go",
+      "line": 188,
+      "expect_regex": "lastSlot|SkipReason",
+      "summary": "startOpsPermExpireNotifyCron updates lastSlot before checking SkipReason"
+    },
+    {
+      "id": "R-10",
+      "severity": "P1",
+      "kind": "account_leak",
+      "file": "frontend/src/utils/chatLocalStore.ts",
+      "line": 6,
+      "expect_regex": "chat_draft_cache",
+      "summary": "chat_draft_cache not scoped by userId across SPA account switch"
+    },
+    {
+      "id": "R-11",
+      "severity": "P1",
+      "kind": "security_gap",
+      "file": "backend/app/gateway/internal/previewproxy/proxy.go",
+      "line": 30,
+      "expect_regex": "SandboxTicket|4 \\* time\\.Hour|ticketTTL",
+      "summary": "4h SandboxTicket decoupled from PolicyFull and session_valid_after"
+    },
+    {
+      "id": "R-13",
+      "severity": "P1",
+      "kind": "ci_config_bug",
+      "file": ".ci/prodqq.yaml",
+      "line": 25,
+      "expect_regex": "mainserver|frontend|migrate",
+      "summary": "prodqq/prodwoa duplicate SERVICES entries and omit gamestate from default array"
+    },
+    {
+      "id": "R-14",
+      "severity": "P1",
+      "kind": "script_bug",
+      "file": "backend/control.sh",
+      "line": 86,
+      "expect_regex": "migrate",
+      "summary": "_validate_names rejects migrate in run mode but omits ingamemigrate"
+    },
+    {
+      "id": "D-01",
+      "severity": "P2",
+      "kind": "doc_drift",
+      "file": "backend/control.sh",
+      "line": 21,
+      "expect_regex": "WEBAPI_RAINBOW_GROUP",
+      "summary": "control.sh sets WEBAPI_RAINBOW_GROUP but webapi/trpc_go.yaml reads RAINBOW_GROUP"
+    },
+    {
+      "id": "D-02",
+      "severity": "P2",
+      "kind": "doc_drift",
+      "file": "backend/app/chathost/AGENTS.md",
+      "line": 7,
+      "expect_regex": "run:inbox|core/auth\\.go",
+      "summary": "chathost/AGENTS.md falsely references core/auth.go and run:inbox:*"
+    },
+    {
+      "id": "D-03",
+      "severity": "P2",
+      "kind": "doc_drift",
+      "file": "frontend/src/api/AGENTS.md",
+      "line": 12,
+      "expect_regex": "onRoomGap",
+      "summary": "api/AGENTS.md references removed onRoomGap callback"
+    },
+    {
+      "id": "D-04",
+      "severity": "P2",
+      "kind": "doc_drift",
+      "file": "frontend/src/router/index.ts",
+      "line": 199,
+      "expect_regex": "public:\\s*true",
+      "summary": "/search and /author/:authorId mark meta.public:true yet missing from GUEST_ALLOWED_ROUTES"
+    },
+    {
+      "id": "D-05",
+      "severity": "P2",
+      "kind": "doc_drift",
+      "file": "backend/component/serverkit/serverkit.go",
+      "line": 45,
+      "expect_regex": "四|4|serverkit",
+      "summary": "serverkit.go comment claims 4 processes while 7 processes use serverkit.Run"
+    }
+  ]
+}

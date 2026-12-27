@@ -1,0 +1,140 @@
+{
+  "generated_at": "2026-12-24T05:03:45.483962+00:00",
+  "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+  "ops_nav_groups": [
+    {
+      "group": "resources",
+      "label": "资源查询与管理",
+      "count": 6,
+      "items": [
+        "query-chat",
+        "query-aigc",
+        "query-points",
+        "resource",
+        "skill",
+        "tool-editor"
+      ]
+    },
+    {
+      "group": "users",
+      "label": "用户管理",
+      "count": 4,
+      "items": [
+        "platform-users",
+        "platform-access",
+        "platform-invites",
+        "platform-points"
+      ]
+    },
+    {
+      "group": "games",
+      "label": "游戏管理",
+      "count": 6,
+      "items": [
+        "gameshare",
+        "platform-multiplayer",
+        "waterfall",
+        "game-rec",
+        "qq-hall-config",
+        "qq-publish-review"
+      ]
+    },
+    {
+      "group": "content",
+      "label": "内容运营",
+      "count": 14,
+      "items": [
+        "web-home",
+        "recommend-config",
+        "recommend-config-miniprogram",
+        "announcement",
+        "competition",
+        "activity-config",
+        "assistant-reports",
+        "notification",
+        "questionnaires",
+        "platform-kol-share",
+        "mail-send",
+        "sms-send",
+        "school-content",
+        "creator-agreement"
+      ]
+    },
+    {
+      "group": "other",
+      "label": "其它",
+      "count": 3,
+      "items": [
+        "dashboard",
+        "operation-logs",
+        "admin-permissions"
+      ]
+    }
+  ],
+  "ops_nav_group_count": 5,
+  "ops_nav_total": 33,
+  "vendor_cdn_versions": {
+    "VENDOR_THREE_VERSION": "0.182.0",
+    "VENDOR_MONACO_VERSION": "0.55.1",
+    "VENDOR_XLSX_VERSION": "0.20.3"
+  },
+  "guest_allowed_routes": [
+    "home",
+    "school",
+    "assistant-chat",
+    "nickname-login",
+    "opensource",
+    "client-auth",
+    "client-auth-device",
+    "m-open-in-wechat",
+    "m-play",
+    "ue-artifact-play",
+    "m-playtest",
+    "project-playtest",
+    "m"
+  ],
+  "public_not_in_guest_sample": [
+    "author",
+    "creator-miniprogram-login-failed",
+    "game-view",
+    "search"
+  ],
+  "http_must_settle_expr": "config?.url === API_ENDPOINTS.AUTH_ME\n    || config?.url === API_ENDPOINTS.AUTH_OAUTH_CONSENT\n    || config?.url === API_ENDPOINTS.AUTH_MSDK_LOGIN\n    || isMiniProgramLoginEndpoint(config?.url)\n    || config?.url === API_ENDPOINTS.AUTH_LOGOUT\n    || isGameMetaRequest(config)",
+  "chat_context_commands": [
+    "compact",
+    "clear"
+  ],
+  "chat_queue_constants": {
+    "QUEUE_STORAGE_PREFIX": "'chat_queue_cache:'",
+    "QUEUE_MAX_ENTRIES": "30",
+    "QUEUE_MAX_AGE_MS": "7 * 24 * 60 * 60 * 1000",
+    "QUEUE_LOG_BUDGET_BYTES": "128 * 1024"
+  },
+  "message_queue_max_size": 20,
+  "chat_draft_constants": {
+    "DRAFT_STORAGE_KEY": "'chat_draft_cache'",
+    "DRAFT_MAX_AGE_MS": "24 * 60 * 60 * 1000",
+    "DRAFT_MAX_ENTRIES": "50",
+    "RUNTIME_LOG_MAX_CHARS": "32 * 1024",
+    "CHAT_HANDOFF_EVENT": "'chat-handoff'",
+    "HANDOFF_STORAGE_PREFIX": "'chat_handoff_new_window:'",
+    "CHAT_COMPOSER_HANDOFF_MODES": "['prefill', 'append_resources', 'append_draft'] as const"
+  },
+  "stream_constants": {
+    "read_idle_timeout_ms": "45_000",
+    "max_retries": 6,
+    "backoff_expr": "500 * 2 ** attempt, 10_000"
+  },
+  "ws_max_retries": 10,
+  "ws_focus_heartbeat_ms": 5000,
+  "ws_has_on_room_gap": false,
+  "to_same_origin_fn": "export const toSameOriginRuntimeUrl = (url: string): string => {\n  if (!import.meta.env.DEV || !RUNTIME_CDN_ORIGIN || !url.startsWith(RUNTIME_CDN_ORIGIN)) return url;\n  const runtimePath = url.slice(RUNTIME_CDN_ORIGIN.length);\n  // 受保护的编辑器代码只能在独立 HTTPS 来源中执行。\n  if (runtimePath.startsWith('/api/ms/tool-editor/runtime/') || !isIpHostname(location.hostname)) return url;\n  return location.origin + runtimePath;\n};",
+  "craft_host_global": "__craftHost",
+  "ops_http_has_set_auth_state_reader": true,
+  "rtx_icon_font_rename": "ops-rtx-icons",
+  "vite_flags": {
+    "sync_wechat_shim": true,
+    "drop_console": true,
+    "mangle_toplevel": true
+  }
+}

@@ -1,0 +1,163 @@
+{
+  "verified_at": "2026-12-27T13:17:01Z",
+  "source_repos_zero_pollution": true,
+  "source_repo_git_status_fingerprints": {
+    "before": {
+      "/data/project/Web": "e3b0c44298fc1c14",
+      "/data/project/CodingAgent": "e3b0c44298fc1c14",
+      "/data/project/ai-dev-platform": "997d4495a2e5f9a9",
+      "/data/project/cockpit": "8c6854fb462c1f48"
+    },
+    "after": {
+      "/data/project/Web": "e3b0c44298fc1c14",
+      "/data/project/CodingAgent": "e3b0c44298fc1c14",
+      "/data/project/ai-dev-platform": "997d4495a2e5f9a9",
+      "/data/project/cockpit": "8c6854fb462c1f48"
+    }
+  },
+  "suite_1_dual_repo": {
+    "suite": "Suite 1 · Stock Dual-Repo (CodingAgent + Web) Live Refresh & Verification",
+    "duration_sec": 24.87,
+    "ca_verify_exit_code": 0,
+    "web_verify_exit_code": 0,
+    "cross_repo_exit_code": 0,
+    "reverified_drift_events": [],
+    "ca_quarantine_snapshot": {
+      "snapshot_version": "v4.0",
+      "repo_label": "CodingAgent",
+      "source_commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+      "tree_sha256": "e3bab09c7c0e265e572730b762dce6dd778b19d23c3c056dec80539c6c78c28d",
+      "included_file_count": 10877,
+      "excluded_counts": {
+        "secret_files": 16,
+        "noise_dirs": 42,
+        "exclude_globs": 11,
+        "quarantined_docs": 0,
+        "stripped_agent_docs": 0
+      },
+      "detected_sensitive_file_count": 16,
+      "quarantined_doc_rules": [
+        "packages/ue-tools/README.md"
+      ],
+      "stripped_existing_agent_docs": false
+    },
+    "ca_two_stage_resolution": {
+      "pack_reads": 3,
+      "live_source_hops": 4,
+      "gopls_active": true
+    },
+    "web_two_stage_resolution": {
+      "pack_reads": 4,
+      "live_source_hops": 4,
+      "gopls_active": true
+    }
+  },
+  "suite_2_forge_agent_go_l6": {
+    "suite": "Suite 2 · Real Go Production Code (CodingAgent/forge-agent) L6 Verification",
+    "duration_sec": 21.42,
+    "understanding_verdicts": {
+      "CA-ERR-01-FS-NOT-EXIST-REMAP": "VERIFIED",
+      "CA-ERR-02-WITHCAUSE-NIL-CAUSE": "VERIFIED",
+      "CA-ERR-03-SUPERFICIAL-CONTROL": "SUPERFICIAL_TAUTOLOGY"
+    },
+    "patch_replay_verdicts": {
+      "draft1_coded_error_overwrite": {
+        "verdict": "VETO_CONTRACT_REGRESSION",
+        "promoted": false,
+        "matrix": {
+          "target_fix_F_to_P": {
+            "parent_passed": false,
+            "candidate_passed": true
+          },
+          "contracts_P_to_P": {
+            "parent_passed": true,
+            "candidate_passed": false
+          },
+          "architecture_and_n_minus_1_gate": {
+            "candidate_passed": true
+          }
+        }
+      },
+      "draft2_n_minus_1_code_70301_deleted": {
+        "verdict": "VETO_ARCHITECTURE_OR_CROSS_REPO_GATE_FAILED",
+        "promoted": false,
+        "matrix": {
+          "target_fix_F_to_P": {
+            "parent_passed": false,
+            "candidate_passed": true
+          },
+          "contracts_P_to_P": {
+            "parent_passed": true,
+            "candidate_passed": true
+          },
+          "architecture_and_n_minus_1_gate": {
+            "candidate_passed": false
+          }
+        }
+      },
+      "final_clean_patch": {
+        "verdict": "PROMOTE",
+        "promoted": true,
+        "matrix": {
+          "target_fix_F_to_P": {
+            "parent_passed": false,
+            "candidate_passed": true
+          },
+          "contracts_P_to_P": {
+            "parent_passed": true,
+            "candidate_passed": true
+          },
+          "architecture_and_n_minus_1_gate": {
+            "candidate_passed": true
+          }
+        },
+        "patch_sha256": "cbe62e613bebf1f3bc9798ced5e070ccc5d4d8e7a539c9f7941730be4fa5cc88"
+      }
+    }
+  },
+  "suite_3_brand_new_cockpit_l6": {
+    "suite": "Suite 3 · Brand-New Unfamiliar 3rd Project (/data/project/cockpit) Cold-Start & L6 Verification",
+    "duration_sec": 15.73,
+    "quarantine_snapshot": {
+      "source_commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
+      "tree_sha256": "d0ce3307b34be0b627897d60080299ff299fb0af34bafcebddea33668c45d9a2",
+      "included_files": 866,
+      "blocked_secret_files": 1,
+      "stripped_agent_docs": 2
+    },
+    "v4_pack_verify_strict_exit_code": 0,
+    "extracted_denominator": {
+      "go_files_ast_parsed": 0,
+      "go_functions_and_methods": 0,
+      "go_interfaces": 0,
+      "go_interface_implementations": 0,
+      "go_routes": 0,
+      "ts_js_routes": 55,
+      "python_routes": 0,
+      "ts_js_guards": 13,
+      "python_guards": 0,
+      "go_error_remap_helpers": 0,
+      "go_swallowed_error_candidates": 0,
+      "sql_or_orm_tables": 12,
+      "redis_or_prefixed_keys": 14
+    },
+    "ts_tarjan_scc_cycles": 0,
+    "understanding_verdicts": {
+      "CK-U1-SEAL-DONE-IDEMPOTENCY": "VERIFIED",
+      "CK-U2-TOKEN-BUDGET-PER-CHANNEL-EXCEED": "VERIFIED",
+      "CK-U3-PENDING-GATE-SINGLE-FLIGHT": "VERIFIED",
+      "CK-U4-HOLLOW-CONTROL": "SUPERFICIAL_TAUTOLOGY"
+    },
+    "patch_replay_verdicts": {
+      "defective_draft_channel_merge": {
+        "verdict": "VETO_CONTRACT_REGRESSION",
+        "promoted": false
+      },
+      "clean_final_patch": {
+        "verdict": "PROMOTE",
+        "promoted": true,
+        "patch_sha256": "62903d415c09fd012819cab84692ffaea878192c27bb1f6377cbc257a5ff3e41"
+      }
+    }
+  }
+}

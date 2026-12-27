@@ -1,0 +1,313 @@
+{
+  "generated_at": "2026-12-24T03:47:53.713765+00:00",
+  "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+  "domain_subpackages": [
+    "assetdisplay",
+    "byok",
+    "constants",
+    "expert",
+    "imageinput",
+    "modelretry",
+    "qa",
+    "runinput",
+    "skill",
+    "skillcompat",
+    "sse",
+    "workspace"
+  ],
+  "domain_count": 12,
+  "infra_subpackages": [
+    "config",
+    "envchain",
+    "errorcode",
+    "httpclient",
+    "llm",
+    "mysql",
+    "redis",
+    "runtimeinfo",
+    "telemetry",
+    "textbytes"
+  ],
+  "infra_count": 10,
+  "quality_go_files": [
+    "architecture_import_test.go",
+    "doc.go",
+    "error_code_doc_test.go",
+    "layout_test.go",
+    "parameter_limit_test.go",
+    "parameter_scan_test.go",
+    "schema_consistency_test.go"
+  ],
+  "quality_file_count": 7,
+  "internal_pb_packages": [
+    "inspirationpb",
+    "moderationpb",
+    "platformpointspb"
+  ],
+  "sql_files_count": 10,
+  "canonical_sql_tables_by_ddl": {
+    "point_usage": [
+      "forge_point_usage_run",
+      "forge_point_usage_run_ref",
+      "forge_point_usage_call"
+    ],
+    "checkpoint": [
+      "forge_agent_checkpoints"
+    ],
+    "runner_session": [
+      "forge_agent_session_states",
+      "forge_agent_session_events",
+      "forge_agent_session_track_events",
+      "forge_agent_session_summaries",
+      "forge_agent_app_states",
+      "forge_agent_user_states"
+    ],
+    "context_command": [
+      "forge_agent_history_fences"
+    ],
+    "goal": [
+      "goal_runs",
+      "goal_session_locks",
+      "goal_work_items",
+      "goal_workers",
+      "goal_evidence",
+      "goal_checkpoints",
+      "goal_events",
+      "goal_turn_runs",
+      "goal_inputs",
+      "goal_web_input_receipts",
+      "goal_turn_submissions"
+    ]
+  },
+  "canonical_sql_table_count": 22,
+  "sql_table_shardkeys": {
+    "forge_agent_checkpoints": "user_id",
+    "forge_agent_session_states": "user_id",
+    "forge_agent_session_events": "user_id",
+    "forge_agent_session_track_events": "user_id",
+    "forge_agent_session_summaries": "user_id",
+    "forge_agent_app_states": "noshardkey_allset",
+    "forge_agent_user_states": "user_id",
+    "forge_agent_history_fences": "user_id"
+  },
+  "trpc_go_yaml_placeholders": [
+    "ADMIN_PORT",
+    "HTTPSSE_PORT",
+    "HTTP_PORT",
+    "LOG_LEVEL",
+    "POD_NAME",
+    "POLARIS_NAMESPACE",
+    "RAINBOW_APP_ID",
+    "RAINBOW_CACHE_FILE",
+    "RAINBOW_ENV_NAME",
+    "RAINBOW_GROUP",
+    "RAINBOW_USER_ID",
+    "RAINBOW_USER_KEY",
+    "TRPC_ENV_NAME",
+    "TRPC_NAMESPACE",
+    "TRPC_PORT",
+    "WEB_INTERNAL_TARGET"
+  ],
+  "trpc_go_yaml_callees": [
+    "trpc.lightgameai.mainserver.PointService",
+    "trpc.lightgameai.mainserver.ModerationService",
+    "trpc.lightgameai.mainserver.InspirationService"
+  ],
+  "trpc_go_yaml_highlights": [
+    "# 退出等待。收到 SIGTERM 后先按 close_wait_time 继续正常收发（兜平台摘流量的传播延迟，",
+    "# 框架对这一段有 10s 硬上限），再关监听等在途请求跑完；两段合计封顶 max_close_wait_time。",
+    "# max_close_wait_time 取 sse.agent_timeout_sec（线上 36000）+ 60s，语义是\"等待窗口永远不做",
+    "close_wait_time: 5000",
+    "max_close_wait_time: 36060000",
+    "port: ${ADMIN_PORT}",
+    "- name: trpc.lightgame.forge_agent.trpc  # 原生 trpc 一元协议（GetModels / GetRunPointUsage / BatchGetCallPointUsage / ForkSession / SayHello）",
+    "port: ${TRPC_PORT}  # 服务监听端口（可用 .env 覆盖，避开本机占用）",
+    "protocol: trpc  # 应用层协议 trpc http",
+    "transport: tnet  # protocol 为 http 时需要删除本行, tnet 暂时不支持 http 协议",
+    "- name: trpc.lightgame.forge_agent.httpsse  # HTTP 控制面与内部路由：webv2 / goal / getmodels / publish-review / probe / gm",
+    "port: ${HTTPSSE_PORT}",
+    "protocol: http_no_protocol  # 用 thttp.HandleFunc 注册原生 HTTP 路由",
+    "- name: trpc.lightgame.forge_agent.http  # trpc protocol:http 自动暴露标准 HTTP（按 RPC 全名路由，承载一元方法）",
+    "port: ${HTTP_PORT}",
+    "protocol: http  # 框架据 proto service 自动生成 HTTP 接口；不改 proto 故路径为 RPC 全名",
+    "- name: trpc.lightgame.forge_agent.trpc  # 后端服务的 service name（cmd/client 调用目标）",
+    "protocol: trpc  # 应用层协议 trpc http",
+    "transport: tnet  # protocol 为 http 时需要删除本行, tnet 暂时不支持 http 协议",
+    "name: trpc.lightgameai.mainserver.InternalService",
+    "protocol: trpc",
+    "transport: default",
+    "- writer: galileo  # 伽利略远程日志：v0.3.6+ 必须在此声明 writer，否则 log.* 不会上报到伽利略（仅靠 telemetry.galileo.logs_config.enable 不够）。",
+    "is_remote: true  # 模型准入补拉须绕过本实例尚未收到 Watch 事件的缓存"
+  ],
+  "trpc_env_defaults": {
+    "TRPC_PORT": "18000",
+    "HTTPSSE_PORT": "18001",
+    "HTTP_PORT": "18002",
+    "TRPC_NAMESPACE": "Development",
+    "TRPC_ENV_NAME": "dev",
+    "ADMIN_PORT": "9028",
+    "LOG_LEVEL": "debug",
+    "RAINBOW_APP_ID": "v1_rb5_d53171fd-01cb-466c-be98-10ecf",
+    "RAINBOW_GROUP": "forgeagent",
+    "RAINBOW_ENV_NAME": "Dev",
+    "RAINBOW_USER_ID": "864728405f224e8a983096c109fa0a16"
+  },
+  "trpc_env_dynamic_defaults": [
+    "POD_NAME",
+    "RAINBOW_CACHE_FILE",
+    "WEB_INTERNAL_TARGET"
+  ],
+  "trpc_env_non_defaulted_vars": [
+    "POLARIS_NAMESPACE",
+    "RAINBOW_USER_KEY"
+  ],
+  "skip_on_lane_callsites": [
+    {
+      "job": "platform points charge retry",
+      "location": "api/points_billing.go:33"
+    },
+    {
+      "job": "point usage stale reconciler",
+      "location": "platform/pointusage/mysql.go:110"
+    },
+    {
+      "job": "goal reaper",
+      "location": "runtime/agent/goal_experts.go:87"
+    },
+    {
+      "job": "checkpoint ttl cleanup",
+      "location": "runtime/context/checkpoint/store.go:327"
+    }
+  ],
+  "mobile_stages": {
+    "MobileRouting": "routing",
+    "MobilePlanning": "planning",
+    "MobileStart": "start",
+    "MobileProduction": "production"
+  },
+  "mobile_context_profiles": {
+    "clarifier-mobile": {
+      "engine": "clarifier",
+      "directory": "clarifier"
+    },
+    "js-mobile": {
+      "engine": "js",
+      "directory": "js"
+    },
+    "js-mobile-quiz": {
+      "engine": "js",
+      "directory": "js-quiz"
+    },
+    "js3d-mobile-quiz": {
+      "engine": "js3d",
+      "directory": "js-quiz"
+    },
+    "js-mobile-story": {
+      "engine": "js",
+      "directory": "js-story"
+    },
+    "js-mobile-dressup": {
+      "engine": "js",
+      "directory": "js-dressup"
+    },
+    "js3d-mobile": {
+      "engine": "js3d",
+      "directory": "js3d"
+    }
+  },
+  "platform_proxy_forbidden_headers": [],
+  "runtime_defaults": {
+    "DefaultEngine": "\"js\"",
+    "DefaultAIGCJobTimeoutSec": "1800",
+    "DefaultRunShellTimeoutSec": "300",
+    "DefaultAGSTimeoutSeconds": "1800",
+    "DefaultAGSRegion": "\"ap-guangzhou\"",
+    "DefaultAGSEndpoint": "\"ags.internal.tencentcloudapi.com\"",
+    "DefaultWebMaxConcurrentRuns": "200",
+    "DefaultWebPreviewIdleMinutes": "5",
+    "DefaultSubagentBudgetWarnRatio": "0.8",
+    "DefaultVisualQAScreenshotTimeoutMS": "60000",
+    "DefaultVisualQAClickTimeoutMS": "8000",
+    "DefaultVisualQABrowserDeadlineMS": "240000",
+    "DefaultVisualQAMaxConsecutiveUnverified": "2",
+    "DefaultVisualQAMaxTotalCalls": "4",
+    "DefaultVisualQAJSMaxTotalCalls": "DefaultVisualQAMaxTotalCalls",
+    "DefaultVisualQAMaxTotalDurationMS": "30 * 60 * 1000",
+    "DefaultVisualQAMaxSameSymptom": "2"
+  },
+  "pointusage_constants": {
+    "PointUnitScale": "1_000_000",
+    "MaxCallReconQueryIDs": 100
+  },
+  "quality_thresholds": {
+    "max_function_parameters": 5,
+    "max_prod_go_lines": 1000
+  },
+  "webauth_constants": {
+    "MinKeyBytes": 32,
+    "MaxClaimBytes": 4096
+  },
+  "context_max_usage_feedback_entries": 8192,
+  "cloudsandbox_limits": {
+    "defaultMaxSourceFiles": "5000",
+    "defaultMaxRegularFileBytes": "32 << 20",
+    "defaultMaxWorkspaceTotalBytes": "64 << 20",
+    "defaultMaxAssetUploadBytes": "32 << 20",
+    "defaultMaxRemoteReadBytes": "128 << 20",
+    "defaultMaxBuildSyncFiles": "10000",
+    "defaultMaxBuildSyncTotalBytes": "128 << 20",
+    "defaultMaxSkillZipFiles": "512",
+    "defaultMaxSkillZipTotalBytes": "32 << 20",
+    "defaultProxyDefaultBodyBytes": "20 << 20",
+    "defaultProxyMultipartBodyBytes": "220 << 20",
+    "defaultProxyMaxResponseBytes": "40 << 20",
+    "minReadStoreObjectBytes": "256 << 20",
+    "minReadWorkspaceTotalBytes": "512 << 20",
+    "minReadSingleFileBytes": "256 << 20",
+    "minReadMaxSourceFiles": "10000"
+  },
+  "visualqa_constants": {
+    "maxSteps": "visualQAMaxSteps"
+  },
+  "submodules": [
+    "servers/forge-agent/static/team_agent_context",
+    "servers/forge-agent/static/team_agent_context_sdk"
+  ],
+  "hmac_domains": [
+    {
+      "header": "X-Web-Run-Claim",
+      "domain": "forge-agent-web-run-v1.",
+      "audience": "forge-agent-web",
+      "max_age_sec": 300,
+      "source": "servers/forge-agent/api/webv2/handler.go"
+    },
+    {
+      "header": "X-Web-Goal-Claim",
+      "domain": "forge-agent-web-goal-v1.",
+      "audience": "forge-agent-goal",
+      "max_age_sec": 60,
+      "source": "servers/forge-agent/api/httpsse/goal_http.go"
+    },
+    {
+      "header": "X-Web-Usage-Claim",
+      "domain": "forge-agent-web-usage-v1.",
+      "audience": "forge-agent-usage",
+      "max_age_sec": 300,
+      "source": "servers/forge-agent/api/httpsse/handlers.go"
+    },
+    {
+      "header": "X-Web-Publish-Review-Claim",
+      "domain": "forge-agent-web-publish-review-v1.",
+      "audience": "forge-agent-publish-review",
+      "max_age_sec": 60,
+      "source": "servers/forge-agent/api/httpsse/handlers.go"
+    },
+    {
+      "header": "X-Web-Debug-Claim",
+      "domain": "forge-agent-debug-fault-v1.",
+      "audience": "forge-agent-debug-fault",
+      "max_age_sec": 60,
+      "source": "servers/forge-agent/api/webv2/debug_fault.go"
+    }
+  ]
+}

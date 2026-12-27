@@ -1,0 +1,51 @@
+{
+  "extractor_version": "v4.0-unified",
+  "generated_at": "2026-12-27T13:15:59.235100+00:00",
+  "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+  "clean_tracked_files": 2319,
+  "quarantine_filtered_counts": {
+    "secrets": 6,
+    "noise_dirs": 4,
+    "quarantined_docs": 1,
+    "excluded_globs": 14
+  },
+  "top_dir_file_counts": {
+    "servers": 2187,
+    ".cursor": 48,
+    "scripts": 42,
+    ".codebuddy": 19,
+    ".ci": 11,
+    ".": 10,
+    "pkg": 1,
+    "spec": 1
+  },
+  "test_file_counts": {
+    "total": 567,
+    "go": 321,
+    "ts_js": 237,
+    "python": 9
+  },
+  "go_manifests": {
+    "scripts/ci/gdp-cli/go.mod": {"module": "git.woa.com/ralychen/CodingAgent/scripts/ci/gdp-cli", "go_version": "1.21", "has_go_sum": false, "needs_go_sum": false},
+    "scripts/ci/reload-agent/go.mod": {"module": "git.woa.com/ralychen/CodingAgent/scripts/ci/reload-agent", "go_version": "1.21", "has_go_sum": false, "needs_go_sum": false},
+    "servers/doc-sync/go.mod": {"module": "trpc.app.DocSync", "go_version": "1.24.1", "has_go_sum": false, "needs_go_sum": true},
+    "servers/forge-agent/go.mod": {"module": "trpc.app.ForgeAgent", "go_version": "1.24.1", "has_go_sum": true, "needs_go_sum": true},
+    "servers/wecom-bot/go.mod": {"module": "trpc.app.WecomAssistBot", "go_version": "1.25.8", "has_go_sum": false, "needs_go_sum": true}
+  },
+  "missing_go_sum_modules": [
+    "servers/doc-sync",
+    "servers/wecom-bot"
+  ],
+  "node_manifests": {
+    ".cursor/skills/oci-skill-main/package.json": {"name": "oci-skill", "scripts": ["link:all", "link:skill", "oci-api", "sync:docs", "validate:oci"]},
+    "servers/auto-evolve-new/package.json": {"name": "auto-evolve-new", "scripts": ["api", "build", "build:web", "cleanup:local", "evolve:smoke", "memory:induce", "memory:setup", "replay", "start:local", "stop:local", "temporal:history", "test", "worker:evaluation", "worker:integration", "worker:workflow"]},
+    "servers/auto-evolve/server/package.json": {"name": "auto-evolve-server", "scripts": ["build", "dev", "format", "lint", "migrate", "start", "test"]},
+    "servers/auto-evolve/web/package.json": {"name": "auto-evolve-web", "scripts": ["build", "dev", "format", "lint", "preview"]},
+    "servers/forge-agent/docker/ags-sandbox/package.json": {"name": "forge-v2-js-toolchain", "scripts": []},
+    "servers/sre-dashboard/server/package.json": {"name": "sre-dashboard-server", "scripts": ["build", "dev", "format", "lint", "migrate", "start", "test"]},
+    "servers/sre-dashboard/web/package.json": {"name": "sre-dashboard-web", "scripts": ["build", "dev", "format", "lint", "preview"]},
+    "servers/token-usage-dashboard/server/package.json": {"name": "token-usage-dashboard-server", "scripts": ["backfill", "build", "dev", "format", "lint", "migrate", "pull:once", "start", "test"]},
+    "servers/token-usage-dashboard/web/package.json": {"name": "token-usage-dashboard-web", "scripts": ["build", "dev", "format", "lint", "preview"]}
+  },
+  "python_manifests": []
+}

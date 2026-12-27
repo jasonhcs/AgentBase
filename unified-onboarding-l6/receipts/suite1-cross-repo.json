@@ -1,0 +1,10 @@
+{
+  "verifier": "verify_cross_repo_v4",
+  "exit_code": 0,
+  "failures_count": 0,
+  "warnings_count": 1,
+  "failures": [],
+  "warnings": [
+    "REDIS_TTL_MISMATCH: run:cancel:<runID> is 24h in Web vs 5m in CodingAgent"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "verifier_version": "v4.0-unified",
+  "pack_dir": "/data/project/jsonhcs/AgentBase/unified-onboarding-l6/packs/CodingAgent",
+  "repo": "/data/project/CodingAgent",
+  "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+  "exit_code": 0,
+  "errors": 0,
+  "error_list": [],
+  "md_files": 14,
+  "checked_links": 52,
+  "checked_paths": 63,
+  "checked_lines": 33,
+  "checked_anchors": 22,
+  "checked_md_diff_anchors": 270,
+  "unauthorized_md_regression_drops": 0,
+  "doc_consistency_errors": 0,
+  "v4_strict_errors": 0
+}

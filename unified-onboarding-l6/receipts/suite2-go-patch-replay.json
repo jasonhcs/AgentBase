@@ -1,0 +1,207 @@
+{
+  "cand1": {
+    "engine": "l6_verify_patch_v4",
+    "verdict": "VETO_CONTRACT_REGRESSION",
+    "promoted": false,
+    "patch_sha256": "67c47706053e3da6b9a6b0b0c96948d26d39c817a4742fc1f8c148aab64e26de",
+    "test_overlay_sha256": "ceccc4d54d2a01d00ddd1042d8b90f594002729e9986a3559104c67000e744c3",
+    "touched_production_files": [
+      "servers/forge-agent/infra/errorcode/error.go"
+    ],
+    "overlay_test_files": [
+      "servers/forge-agent/infra/errorcode/l6_dual_track_test.go"
+    ],
+    "matrix": {
+      "target_fix_F_to_P": {
+        "parent_passed": false,
+        "candidate_passed": true
+      },
+      "contracts_P_to_P": {
+        "parent_passed": true,
+        "candidate_passed": false
+      },
+      "architecture_and_n_minus_1_gate": {
+        "candidate_passed": true
+      }
+    },
+    "runs": {
+      "parent_target": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestL6TargetNilBaseNoPanic ./infra/errorcode",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.658,
+        "output_sha256": "f19644bd434807bc3aef8808aec69c5fa94c1054dec8bab95c20fb0e7a54a47e",
+        "output_tail": "--- FAIL: TestL6TargetNilBaseNoPanic (0.00s)\npanic: runtime error: invalid memory address or nil pointer dereference [recovered]\n\tpanic: runtime error: invalid memory address or nil pointer dereference\n[signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x5b43db]\n\ngoroutine 7 [running]:\ntesting.tRunner.func1.2({0x61b960, 0x8581c0})\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1734 +0x21c\ntesting.tRunner.func1()\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1737 +0x35e\npanic({0x61b960?, 0x8581c0?})\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/runtime/panic.go:792 +0x132\ntrpc.app.ForgeAgent/infra/errorcode.WithCause(0x0, {0x6b5f40?, 0xc00002c570?})\n\t/data/tmp/agentbase_l6_parent_4d43828fb6/servers/forge-agent/infra/errorcode/error.go:61 +0xdb\ntrpc.app.ForgeAgent/infra/errorcode.TestL6TargetNilBaseNoPanic(0xc00019a380)\n\t/data/tmp/agentbase_l6_parent_4d43828fb6/servers/forge-agent/infra/errorcode/l6_dual_track_test.go:13 +0x49\ntesting.tRunner(0xc00019a380, 0x675968)\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1792 +0xf4\ncreated by testing.(*T).Run in goroutine 1\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1851 +0x413\nFAIL\ttrpc.app.ForgeAgent/infra/errorcode\t0.006s\nFAIL\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "candidate_target": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestL6TargetNilBaseNoPanic ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.602,
+        "output_sha256": "4afd9c0ef467f0a2a86af67368f1703bb06d3248f242c9b770c29a8300ccd7e1",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.003s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "parent_contract": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run 'Test(L6ContractPreservation|Error|Wrap|WithCause|CodeOf)' ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.583,
+        "output_sha256": "01f297e3efc66137983a5042fdf15d39de83e42978dcc7c77a7a97adcf0c2f4f",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.004s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "candidate_contract": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run 'Test(L6ContractPreservation|Error|Wrap|WithCause|CodeOf)' ./infra/errorcode",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.568,
+        "output_sha256": "79327f8fc279ec49281cc0f33881c1fb71c1fc92fcc6e035aee2063c135e2f7c",
+        "output_tail": "--- FAIL: TestL6ContractPreservation (0.00s)\n    l6_dual_track_test.go:29: coded error identity overwritten: got 70402, want 70411\nFAIL\nFAIL\ttrpc.app.ForgeAgent/infra/errorcode\t0.004s\nFAIL\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "candidate_gate": {
+        "command": "python3 /data/project/jsonhcs/AgentBase/unified-onboarding-l6/scripts/verify_cross_repo_v4.py --baseline-ca /data/tmp/agentbase_l6_parent_4d43828fb6 --candidate-ca /data/tmp/agentbase_l6_cand_4d43828fb6 && cd servers/forge-agent && go test -mod=readonly -count=1 -run TestArchitectureImportBoundaries ./quality",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.665,
+        "output_sha256": "1b06d4336ce2b37bc83ececa3771561e652a85a3a5fc2f5fa50839d346a77247",
+        "output_tail": "CROSS-REPO V4 CHECK: failures=0 warnings=0\nok  \ttrpc.app.ForgeAgent/quality\t0.016s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      }
+    }
+  },
+  "cand2": {
+    "engine": "l6_verify_patch_v4",
+    "verdict": "VETO_ARCHITECTURE_OR_CROSS_REPO_GATE_FAILED",
+    "promoted": false,
+    "patch_sha256": "61176af57e517bcbae21386dd7a97dd706028b53b19719bf5f39db8810f5919d",
+    "test_overlay_sha256": "ceccc4d54d2a01d00ddd1042d8b90f594002729e9986a3559104c67000e744c3",
+    "touched_production_files": [
+      "servers/forge-agent/infra/errorcode/error.go",
+      "spec/errors.json"
+    ],
+    "overlay_test_files": [
+      "servers/forge-agent/infra/errorcode/l6_dual_track_test.go"
+    ],
+    "matrix": {
+      "target_fix_F_to_P": {
+        "parent_passed": false,
+        "candidate_passed": true
+      },
+      "contracts_P_to_P": {
+        "parent_passed": true,
+        "candidate_passed": true
+      },
+      "architecture_and_n_minus_1_gate": {
+        "candidate_passed": false
+      }
+    },
+    "runs": {
+      "parent_target": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestL6TargetNilBaseNoPanic ./infra/errorcode",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.637,
+        "output_sha256": "b91a39d5ba905ce60a1796f4d60a0e7f54b3521ab3a2ac70f539adacb6f05655",
+        "output_tail": "--- FAIL: TestL6TargetNilBaseNoPanic (0.00s)\npanic: runtime error: invalid memory address or nil pointer dereference [recovered]\n\tpanic: runtime error: invalid memory address or nil pointer dereference\n[signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x5b43db]\n\ngoroutine 20 [running]:\ntesting.tRunner.func1.2({0x61b960, 0x8581c0})\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1734 +0x21c\ntesting.tRunner.func1()\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1737 +0x35e\npanic({0x61b960?, 0x8581c0?})\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/runtime/panic.go:792 +0x132\ntrpc.app.ForgeAgent/infra/errorcode.WithCause(0x0, {0x6b5f40?, 0xc000122530?})\n\t/data/tmp/agentbase_l6_parent_19ee1f36f3/servers/forge-agent/infra/errorcode/error.go:61 +0xdb\ntrpc.app.ForgeAgent/infra/errorcode.TestL6TargetNilBaseNoPanic(0xc000102c40)\n\t/data/tmp/agentbase_l6_parent_19ee1f36f3/servers/forge-agent/infra/errorcode/l6_dual_track_test.go:13 +0x49\ntesting.tRunner(0xc000102c40, 0x675968)\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1792 +0xf4\ncreated by testing.(*T).Run in goroutine 1\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1851 +0x413\nFAIL\ttrpc.app.ForgeAgent/infra/errorcode\t0.007s\nFAIL\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "candidate_target": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestL6TargetNilBaseNoPanic ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.659,
+        "output_sha256": "0b45972af78145b228a58c401af48e69b29a9dcc45a67d6d1642e83d95bf00dc",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.005s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "parent_contract": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run 'Test(L6ContractPreservation|Error|Wrap|WithCause|CodeOf)' ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.579,
+        "output_sha256": "4afd9c0ef467f0a2a86af67368f1703bb06d3248f242c9b770c29a8300ccd7e1",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.003s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "candidate_contract": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run 'Test(L6ContractPreservation|Error|Wrap|WithCause|CodeOf)' ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.606,
+        "output_sha256": "4afd9c0ef467f0a2a86af67368f1703bb06d3248f242c9b770c29a8300ccd7e1",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.003s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "candidate_gate": {
+        "command": "python3 /data/project/jsonhcs/AgentBase/unified-onboarding-l6/scripts/verify_cross_repo_v4.py --baseline-ca /data/tmp/agentbase_l6_parent_19ee1f36f3 --candidate-ca /data/tmp/agentbase_l6_cand_19ee1f36f3 && cd servers/forge-agent && go test -mod=readonly -count=1 -run TestArchitectureImportBoundaries ./quality",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.278,
+        "output_sha256": "8f4a1bdf366330157e6483555feb73d172c1a58035236d65c71dd65bfb266253",
+        "output_tail": "CROSS-REPO V4 CHECK: failures=1 warnings=0\n  [FAIL] N_MINUS_1_BREAKING_ERROR_CODE_REMOVED: 70301 (ErrPoolExhausted) deleted without two-phase deprecation\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      }
+    }
+  },
+  "cand3": {
+    "engine": "l6_verify_patch_v4",
+    "verdict": "PROMOTE",
+    "promoted": true,
+    "patch_sha256": "cbe62e613bebf1f3bc9798ced5e070ccc5d4d8e7a539c9f7941730be4fa5cc88",
+    "test_overlay_sha256": "ceccc4d54d2a01d00ddd1042d8b90f594002729e9986a3559104c67000e744c3",
+    "touched_production_files": [
+      "servers/forge-agent/infra/errorcode/error.go"
+    ],
+    "overlay_test_files": [
+      "servers/forge-agent/infra/errorcode/l6_dual_track_test.go"
+    ],
+    "matrix": {
+      "target_fix_F_to_P": {
+        "parent_passed": false,
+        "candidate_passed": true
+      },
+      "contracts_P_to_P": {
+        "parent_passed": true,
+        "candidate_passed": true
+      },
+      "architecture_and_n_minus_1_gate": {
+        "candidate_passed": true
+      }
+    },
+    "runs": {
+      "parent_target": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestL6TargetNilBaseNoPanic ./infra/errorcode",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.647,
+        "output_sha256": "48eaf382c588e1b48fc8c4c3d41c62937be518333d5ae7f0e30f8122ea648445",
+        "output_tail": "--- FAIL: TestL6TargetNilBaseNoPanic (0.00s)\npanic: runtime error: invalid memory address or nil pointer dereference [recovered]\n\tpanic: runtime error: invalid memory address or nil pointer dereference\n[signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x5b43db]\n\ngoroutine 20 [running]:\ntesting.tRunner.func1.2({0x61b960, 0x8581c0})\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1734 +0x21c\ntesting.tRunner.func1()\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1737 +0x35e\npanic({0x61b960?, 0x8581c0?})\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/runtime/panic.go:792 +0x132\ntrpc.app.ForgeAgent/infra/errorcode.WithCause(0x0, {0x6b5f40?, 0xc000122530?})\n\t/data/tmp/agentbase_l6_parent_f2bbe86131/servers/forge-agent/infra/errorcode/error.go:61 +0xdb\ntrpc.app.ForgeAgent/infra/errorcode.TestL6TargetNilBaseNoPanic(0xc000102c40)\n\t/data/tmp/agentbase_l6_parent_f2bbe86131/servers/forge-agent/infra/errorcode/l6_dual_track_test.go:13 +0x49\ntesting.tRunner(0xc000102c40, 0x675968)\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1792 +0xf4\ncreated by testing.(*T).Run in goroutine 1\n\t/root/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.24.1.linux-amd64/src/testing/testing.go:1851 +0x413\nFAIL\ttrpc.app.ForgeAgent/infra/errorcode\t0.006s\nFAIL\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "candidate_target": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestL6TargetNilBaseNoPanic ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.668,
+        "output_sha256": "01f297e3efc66137983a5042fdf15d39de83e42978dcc7c77a7a97adcf0c2f4f",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.004s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "parent_contract": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run 'Test(L6ContractPreservation|Error|Wrap|WithCause|CodeOf)' ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.585,
+        "output_sha256": "01f297e3efc66137983a5042fdf15d39de83e42978dcc7c77a7a97adcf0c2f4f",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.004s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "candidate_contract": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run 'Test(L6ContractPreservation|Error|Wrap|WithCause|CodeOf)' ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.572,
+        "output_sha256": "4afd9c0ef467f0a2a86af67368f1703bb06d3248f242c9b770c29a8300ccd7e1",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.003s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "candidate_gate": {
+        "command": "python3 /data/project/jsonhcs/AgentBase/unified-onboarding-l6/scripts/verify_cross_repo_v4.py --baseline-ca /data/tmp/agentbase_l6_parent_f2bbe86131 --candidate-ca /data/tmp/agentbase_l6_cand_f2bbe86131 && cd servers/forge-agent && go test -mod=readonly -count=1 -run TestArchitectureImportBoundaries ./quality",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.63,
+        "output_sha256": "1b06d4336ce2b37bc83ececa3771561e652a85a3a5fc2f5fa50839d346a77247",
+        "output_tail": "CROSS-REPO V4 CHECK: failures=0 warnings=0\nok  \ttrpc.app.ForgeAgent/quality\t0.016s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      }
+    }
+  }
+}

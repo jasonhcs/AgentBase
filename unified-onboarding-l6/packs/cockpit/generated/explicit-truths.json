@@ -1,0 +1,24 @@
+{
+  "extractor_version": "v4.0-unified",
+  "generated_at": "2026-12-27T13:16:46.431327+00:00",
+  "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
+  "rule_files": [],
+  "guard_tests": [],
+  "denominator_counts": {
+    "go_files_ast_parsed": 0,
+    "go_functions_and_methods": 0,
+    "go_interfaces": 0,
+    "go_interface_implementations": 0,
+    "go_routes": 0,
+    "ts_js_routes": 55,
+    "python_routes": 0,
+    "ts_js_guards": 13,
+    "python_guards": 0,
+    "go_error_remap_helpers": 0,
+    "go_swallowed_error_candidates": 0,
+    "sql_or_orm_tables": 12,
+    "redis_or_prefixed_keys": 14
+  },
+  "one_hop_error_remap_helpers": [],
+  "interface_seams_sample": []
+}

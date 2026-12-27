@@ -1,0 +1,83 @@
+{
+  "engine": "l6_verify_understanding_v4",
+  "repo": "/data/tmp/agentbase_ca_go_ws_d46ccf8b",
+  "sandbox_files_copied": 1096,
+  "total_rules": 3,
+  "verified_rules": 2,
+  "unverified_or_rejected_rules": 1,
+  "all_verified": false,
+  "results": [
+    {
+      "id": "CA-ERR-01-FS-NOT-EXIST-REMAP",
+      "claim": "errorcode.Wrap remaps stdlib fs.ErrNotExist 1-hop to ErrResourceNotFound instead of keeping caller fallback base",
+      "anchor": "servers/forge-agent/infra/errorcode/error.go:86",
+      "verdict": "VERIFIED",
+      "original_pass": true,
+      "mutant_killed": true,
+      "original_run": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestCharFSNotExistRemap ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.686,
+        "output_sha256": "01f297e3efc66137983a5042fdf15d39de83e42978dcc7c77a7a97adcf0c2f4f",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.004s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "mutant_run": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestCharFSNotExistRemap ./infra/errorcode",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.631,
+        "output_sha256": "097ab82f2e9722bd2005c69abf7d97fb8cf872bf7fbf5e1162da2e15487f233a",
+        "output_tail": "--- FAIL: TestCharFSNotExistRemap (0.00s)\n    l6_char_u1_test.go:12: got code 70402, want 70411\nFAIL\nFAIL\ttrpc.app.ForgeAgent/infra/errorcode\t0.004s\nFAIL\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      }
+    },
+    {
+      "id": "CA-ERR-02-WITHCAUSE-NIL-CAUSE",
+      "claim": "errorcode.WithCause(base, nil) returns a non-nil *Error carrying base.Code (root cause of HandleReloadContext bug B-05)",
+      "anchor": "servers/forge-agent/infra/errorcode/error.go:61",
+      "verdict": "VERIFIED",
+      "original_pass": true,
+      "mutant_killed": true,
+      "original_run": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestCharWithCauseNilCauseNonNil ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.622,
+        "output_sha256": "0b45972af78145b228a58c401af48e69b29a9dcc45a67d6d1642e83d95bf00dc",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.005s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "mutant_run": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestCharWithCauseNilCauseNonNil ./infra/errorcode",
+        "exit_code": 1,
+        "passed": false,
+        "duration_sec": 0.637,
+        "output_sha256": "c3e6e3c157142f1201c177d5fc2ea88b0b7da1cbbd2922f448e62ea7b31c681d",
+        "output_tail": "--- FAIL: TestCharWithCauseNilCauseNonNil (0.00s)\n    l6_char_u2_test.go:8: expected non-nil ErrProtocolInvalid, got \nFAIL\nFAIL\ttrpc.app.ForgeAgent/infra/errorcode\t0.004s\nFAIL\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      }
+    },
+    {
+      "id": "CA-ERR-03-SUPERFICIAL-CONTROL",
+      "claim": "Negative control: superficial test claiming context.Canceled remap while only testing Wrap(base, nil)",
+      "anchor": "servers/forge-agent/infra/errorcode/error.go:82",
+      "verdict": "SUPERFICIAL_TAUTOLOGY",
+      "original_pass": true,
+      "mutant_killed": false,
+      "original_run": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestCharSuperficialNilOnly ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.63,
+        "output_sha256": "01f297e3efc66137983a5042fdf15d39de83e42978dcc7c77a7a97adcf0c2f4f",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.004s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      },
+      "mutant_run": {
+        "command": "cd servers/forge-agent && go test -mod=readonly -count=1 -run TestCharSuperficialNilOnly ./infra/errorcode",
+        "exit_code": 0,
+        "passed": true,
+        "duration_sec": 0.625,
+        "output_sha256": "01f297e3efc66137983a5042fdf15d39de83e42978dcc7c77a7a97adcf0c2f4f",
+        "output_tail": "ok  \ttrpc.app.ForgeAgent/infra/errorcode\t0.004s\n\n/usr/bin/which: no hub in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)\n/usr/bin/which: no 2 in (/root/.gemini/antigravity/bin:/root/.local/bin:/root/.local/bin:/root/.local/bin:/root/.nvm/versions/node/v22.12.0/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/root/.ft:/root/.ft:/root/bin:/usr/local/go/bin:/root/go/bin:/root/.ft)"
+      }
+    }
+  ]
+}

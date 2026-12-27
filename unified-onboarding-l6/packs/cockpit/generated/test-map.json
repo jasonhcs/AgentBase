@@ -1,0 +1,16 @@
+{
+  "generated_at": "2026-12-27T13:16:46.430435+00:00",
+  "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
+  "go_modules": {},
+  "standalone_python_tests": [],
+  "standalone_js_verify_or_test_scripts": [
+    "server/src/services/commitVerify.ts",
+    "server/test/unit/commitVerify.spec.ts",
+    "server/test/unit/traceAutobug.contract.spec.ts"
+  ],
+  "node_test_scripts": {
+    "package.json": ["down", "server:build", "server:dev", "server:start", "test", "typecheck", "up", "web:build", "web:dev"],
+    "server/package.json": ["build", "dev", "start", "test", "test:watch", "typecheck"],
+    "web/package.json": ["build", "dev", "preview", "test", "test:watch", "typecheck"]
+  }
+}

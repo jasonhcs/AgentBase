@@ -1,0 +1,73 @@
+# Craft 双存量工程（Web + CodingAgent）隔离、毒丸屏蔽与跨仓契约清单
+workspace_id: craft-dual-repo-v4
+description: "隔离 5万+ 临时构建噪音、密钥、停维引擎目录及根目录过期架构毒丸文档，锁定双仓耦合契约边界"
+
+repositories:
+  Web:
+    default_path: "/data/project/Web"
+    pinned_eval_commit: "410dab617fdca8c8e14f346a0f2b4a0ba0406a09"
+    exclude_globs:
+      - ".git/**"
+      - ".dev-tmp/**"
+      - "backend/bin/**"
+      - "**/node_modules/**"
+      - "**/dist/**"
+      - "**/build/**"
+      - "**/vendor/**"
+      - "ios/Pods/**"
+      - "android/.gradle/**"
+      - "**/.env*"
+      - "**/*.pem"
+      - "**/*.key"
+      - "**/*secret*"
+      - "**/*credential*"
+    quarantined_docs:
+      - path: "agent-core-architecture-context.md"
+        reason: "历史 Agent Core / agent-cli 架构文档；现行 V3 纯无状态架构严禁复活 agent-core / agent-cli / CFS"
+      - path: "frontend-docs-page/**"
+        reason: "独立设计系统展示站，修改主站 frontend 时不进入上下文"
+
+  CodingAgent:
+    default_path: "/data/project/CodingAgent"
+    pinned_eval_commit: "d02804e7c7ee8c5b46cfb033d7bd811efe952b7f"
+    exclude_globs:
+      - ".git/**"
+      - "logs/**"
+      - "**/logs/**"
+      - "**/node_modules/**"
+      - "**/dist/**"
+      - "**/vendor/**"
+      - "servers/forge-agent/static/team_agent_context/ue/**"
+      - "servers/forge-agent/static/team_agent_context/godot/**"
+      - "servers/forge-agent/static/team_agent_context_sdk/unreal/**"
+      - "packages/ue-tools/**"
+      - "**/.env*"
+      - "**/*.pem"
+      - "**/*.key"
+      - "**/*secret*"
+      - "**/*credential*"
+    quarantined_docs:
+      - path: "packages/ue-tools/README.md"
+        reason: "UE 旧客户端工具已停维归档，默认不读不改"
+
+cross_repo_planes:
+  - id: proto_8083
+    authority: "Web:backend/proto/{points,moderation,inspiration}"
+    consumer: "CodingAgent:servers/forge-agent/internal/{platformpointspb,moderationpb,inspirationpb}"
+    policy: "two_phase_n_minus_1"
+  - id: error_codes_70xxx
+    authority: "CodingAgent:spec/errors.json"
+    consumer: "Web:backend/app/chathost"
+    policy: "two_phase_n_minus_1"
+  - id: hmac_delegation
+    authority: "Web:backend/app/chathost/internal/core/forge_client.go"
+    consumer: "CodingAgent:servers/forge-agent/api"
+    policy: "two_phase_n_minus_1"
+  - id: redis_streams
+    authority: "CodingAgent:servers/forge-agent/orchestration/webv2/stream_bus.go"
+    consumer: "Web:backend/app/chathost/internal/core/stream_store.go"
+    policy: "two_phase_n_minus_1"
+  - id: embedded_gamestate_sdk
+    authority: "Web:backend/biz/service/__craft_gamestate_qq_v1__"
+    consumer: "CodingAgent:servers/forge-agent/sandbox/cloudsandbox/__craft_gamestate_qq_v1__"
+    policy: "byte_identical_sha256"

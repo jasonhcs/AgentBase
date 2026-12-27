@@ -1,0 +1,79 @@
+{
+  "generated_at": "2026-12-24T05:03:45.486893+00:00",
+  "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+  "delegation": {
+    "file": "backend/component/agentserver/delegation.go",
+    "function": "SignDelegation",
+    "min_key_len": 32
+  },
+  "stream_store": {
+    "constants": {
+      "finalizeLockTTL": "30 * time.Second",
+      "readAllEventsCap": "200000",
+      "hitCap": "true",
+      "streamTTL_and_streamMaxLen": "24 * time.Hour, readAllEventsCap"
+    },
+    "steer_priority_lines": [
+      "local ranks = {unknown=1, accepted=2, consumed=3, not_consumed=3}"
+    ]
+  },
+  "reaper_constants": {
+    "sseHeartbeatInterval": "15 * time.Second",
+    "runReaperInterval": "5 * time.Second",
+    "maxOrphanedNoEventAge": "3 * time.Minute",
+    "maxOrphanedRunAge": "6 * time.Hour"
+  },
+  "turn_composer_doc_suffixes": [
+    ".csv",
+    ".json",
+    ".md",
+    ".txt"
+  ],
+  "chat_http_pfv_limit_lines": [
+    "const maxProjectFeatureVersionBytes = 64 << 10",
+    "r.Body = http.MaxBytesReader(w, r.Body, 64<<10)",
+    "MaxRecoveryMs *int64 `json:\"max_recovery_ms\"`"
+  ],
+  "chat_http_operation_id_lines": [
+    "uuid.Validate(in.OperationID) != nil || len(in.OperationID) != 36 {"
+  ],
+  "usage_role_lines": [
+    "if !identity.RolesInclude(roles, identity.RoleDeveloper) {",
+    "if !identity.RolesInclude(roles, identity.RoleDeveloper) {"
+  ],
+  "gateway_revocation_lines": [
+    "// sessionRevoked 判断 JWT 会话是否已被 session_valid_after 作废。",
+    "if (id.Kind != KindJWT && id.Kind != KindOAuth) || id.IssuedAt.IsZero() || user.SessionValidAfter == nil {",
+    "return id.IssuedAt.Unix() < user.SessionValidAfter.Unix()",
+    "// 凭证签发早于 session_valid_after 的会话已被服务端作废（注销受理 / IDIP 踢线）。",
+    "if kind != KindCLI && kind != KindOAuth {"
+  ],
+  "previewproxy": {
+    "constants": {
+      "previewRouteTTL": "30 * time.Minute",
+      "touchTTLThrottle": "60 * time.Second",
+      "maxTrackedTTLs": "4096"
+    },
+    "csp_value": "sandbox allow-scripts allow-forms allow-modals allow-pointer-lock; base-uri 'none'; frame-ancestors 'self'",
+    "ssrf_suffixes": "\".tencentags.com\""
+  },
+  "minor_gate_getworks_lines": [
+    "minorGateGetWorksPath = \"/api/webapi/Work/GetWorks\"",
+    "// GetWorks 的请求体上限。详情直查的 body 只有几十字节，超过此值必然不是详情请求。",
+    "minorGateMaxBodyBytes = 8 << 10",
+    "// GetWorks 需预读 body；读取后无论结果都会还原 r.Body，下游可完整再读。",
+    "if path == minorGateGetWorksPath {",
+    "return minorGateAllowsGetWorks(r)",
+    "// minorGateAllowsGetWorks 仅放行「按 conversation_id 直查游戏详情」。三个条件须同时满足：",
+    "//\tconversation_id != \"\" 且 search == \"\" 且 search_type == \"\"",
+    "// 作者搜索分支（search_type=author）在后端排在 conversation_id 直查之前，",
+    "func minorGateAllowsGetWorks(r *http.Request) bool {"
+  ],
+  "login_nickname_lines": [
+    "const robotNicknamePrefix = \"idc_robot_\"",
+    "// 仅放行携带 Bearer robot_login_token 的 idc_robot_* 昵称。token 实时读取以支持轮换。",
+    "if len(token) < 32 || len(r.Header.Values(\"Authorization\")) != 1 ||",
+    "subtle.ConstantTimeCompare([]byte(r.Header.Get(\"Authorization\")), []byte(\"Bearer \"+token)) != 1 {",
+    "// nicknameLogin robotOnly 时只放行 idc_robot_* 昵称。"
+  ]
+}

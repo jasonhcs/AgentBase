@@ -1,0 +1,43 @@
+{
+  "extractor_version": "v4.0-unified",
+  "generated_at": "2026-12-27T13:16:02.190191+00:00",
+  "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+  "clean_tracked_files": 6282,
+  "quarantine_filtered_counts": {
+    "secrets": 3,
+    "noise_dirs": 61,
+    "quarantined_docs": 35,
+    "excluded_globs": 3
+  },
+  "top_dir_file_counts": {
+    "backend": 2918,
+    "frontend": 2636,
+    "docs": 376,
+    "tools": 144,
+    "script": 78,
+    "android": 56,
+    "ios": 27,
+    ".ci": 18,
+    ".cursor": 18,
+    ".": 11
+  },
+  "test_file_counts": {
+    "total": 1753,
+    "go": 1185,
+    "ts_js": 554,
+    "python": 14
+  },
+  "go_manifests": {
+    "backend/go.mod": {"module": "lightgameai/backend", "go_version": "1.24.0", "has_go_sum": true, "needs_go_sum": true}
+  },
+  "missing_go_sum_modules": [],
+  "node_manifests": {
+    "backend/app/mainserver/publish-review-worker/package.json": {"name": "craft-publish-review-worker", "scripts": ["test"]},
+    "backend/app/webapi/page/package.json": {"name": "react-example", "scripts": ["build", "clean", "dev", "lint", "preview"]},
+    "backend/docker/js-toolchain/package.json": {"name": "js-toolchain", "scripts": []},
+    "backend/game/js-ds-shell/package.json": {"name": "js-ds-shell", "scripts": ["pack", "postinstall", "start", "test"]},
+    "frontend/package.json": {"name": "frontend", "scripts": ["build", "build:dev", "build:pre", "build:prod", "dev", "local", "preview", "preview:assistant-workflow", "serve", "start", "test", "test:watch", "theme:preview", "typecheck"]},
+    "tools/js3dfx-cli/package.json": {"name": null, "scripts": []}
+  },
+  "python_manifests": []
+}

@@ -1,0 +1,36 @@
+{
+  "extractor_version": "v4.0-unified",
+  "generated_at": "2026-12-27T13:16:46.347862+00:00",
+  "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
+  "clean_tracked_files": 316,
+  "quarantine_filtered_counts": {
+    "secrets": 0,
+    "noise_dirs": 0,
+    "quarantined_docs": 0,
+    "excluded_globs": 0
+  },
+  "top_dir_file_counts": {
+    "server": 158,
+    "web": 102,
+    "spec": 17,
+    "poc": 16,
+    ".aiContext": 13,
+    ".": 9,
+    "docs": 1
+  },
+  "test_file_counts": {
+    "total": 87,
+    "go": 0,
+    "ts_js": 87,
+    "python": 0
+  },
+  "go_manifests": {},
+  "missing_go_sum_modules": [],
+  "node_manifests": {
+    "package.json": {"name": "cockpit", "scripts": ["down", "server:build", "server:dev", "server:start", "test", "typecheck", "up", "web:build", "web:dev"]},
+    "poc/package.json": {"name": "cockpit-poc", "scripts": ["models", "planner-a", "planner-b", "planner-c", "poc", "reviewer", "smoke", "writefile"]},
+    "server/package.json": {"name": "cockpit-server", "scripts": ["build", "dev", "start", "test", "test:watch", "typecheck"]},
+    "web/package.json": {"name": "cockpit-web", "scripts": ["build", "dev", "preview", "test", "test:watch", "typecheck"]}
+  },
+  "python_manifests": []
+}

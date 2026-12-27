@@ -1,0 +1,12 @@
+{
+  "generated_at": "2026-12-27T13:16:46.429563+00:00",
+  "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
+  "go_modules": {},
+  "ts_js_graph": {
+    "prod_files": 164,
+    "cycle_count_tarjan_scc": 0,
+    "cycles_sample": [],
+    "top15_fan_in_hubs": [{"file": "web/src/lib/api.ts", "importers": 30}, {"file": "web/src/lib/workspaceApi.ts", "importers": 21}, {"file": "web/src/lib/useSse.ts", "importers": 12}, {"file": "web/src/components/TabIntro.tsx", "importers": 8}, {"file": "poc/src/lib/env.ts", "importers": 7}, {"file": "poc/src/lib/logger.ts", "importers": 6}, {"file": "web/src/lib/agentStream.ts", "importers": 6}, {"file": "poc/src/lib/streamPrinter.ts", "importers": 4}, {"file": "web/src/lib/pipelineStages.ts", "importers": 4}, {"file": "web/src/lib/haltContext.ts", "importers": 3}, {"file": "web/src/hooks/useWorkspaces.ts", "importers": 3}, {"file": "web/src/lib/pipelineStageStatus.ts", "importers": 3}, {"file": "web/src/lib/batchPrefill.ts", "importers": 3}, {"file": "web/src/components/InitWorkspaceButton.tsx", "importers": 3}, {"file": "web/src/components/JsonTable.tsx", "importers": 3}],
+    "top15_fan_out_hubs": [{"file": "web/src/pages/PipelineRunPage.tsx", "imports": 15}, {"file": "web/src/pages/DashboardPage.tsx", "imports": 13}, {"file": "web/src/pages/WorkspaceDetailPage.tsx", "imports": 13}, {"file": "web/src/App.tsx", "imports": 12}, {"file": "web/src/pages/EvalPage.tsx", "imports": 9}, {"file": "web/src/pages/BatchOrchestrationPage.tsx", "imports": 7}, {"file": "web/src/pages/DiagnosisPage.tsx", "imports": 7}, {"file": "web/src/pages/TriagePage.tsx", "imports": 7}, {"file": "web/src/components/BatchActiveRunPanel.tsx", "imports": 6}, {"file": "web/src/pages/GitPage.tsx", "imports": 6}, {"file": "poc/src/10-planner-poc.ts", "imports": 5}, {"file": "poc/src/11-reviewer-poc.ts", "imports": 5}, {"file": "web/src/components/GateApproval.tsx", "imports": 5}, {"file": "web/src/pages/ChatPage.tsx", "imports": 5}, {"file": "poc/src/00-smoke.ts", "imports": 3}]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "generated_at": "2026-12-24T03:47:53.749646+00:00",
+  "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+  "root_makefile_targets": [
+    "dev",
+    "dev2",
+    "devspace",
+    "align",
+    "build",
+    "build-linux",
+    "sync",
+    "upload-context",
+    "hotreload",
+    "run",
+    "help",
+    "ensure-go"
+  ],
+  "go_versions_by_server": {
+    "doc-sync": "1.24.1",
+    "forge-agent": "1.24.1",
+    "wecom-bot": "1.25.8"
+  },
+  "auto_evolve_ci_golang_image": "golang:1.21",
+  "large_tracked_artifacts": {
+    "wecom_assist_bot_bytes": 63290600,
+    "gpd_openapi_json_bytes": 478452
+  },
+  "true_reverts_in_1000": [
+    {
+      "commit": "ae1622220",
+      "subject": "Revert \"fix(webv2): [M3-12] 接入按需业务源码指纹门控、visualqa 采集快通道与同沙箱快照原子切换 --bug=167984046\""
+    },
+    {
+      "commit": "56f7ce9e5",
+      "subject": "revert(webv2): 回退 M1-16 重新生成跨仓单步回滚与水位计数以对齐 release 行为 --bug=167574966"
+    },
+    {
+      "commit": "0f5e72956",
+      "subject": "Revert \"fix: 隔离聊天下载网络并接入宿主受控下载 --story=140511926 【AgentServer】v1.4.1架构调整总单\""
+    }
+  ],
+  "true_revert_count": 3,
+  "ci_files": [
+    ".ci/buildimage.yaml",
+    ".ci/deploy.yaml",
+    ".ci/devidc_testidc.yaml",
+    ".ci/pre.yaml",
+    ".ci/prodqq.yaml",
+    ".ci/prodwoa.yaml",
+    ".ci/scripts/lib.sh",
+    ".ci/scripts/prepare-context.sh",
+    ".ci/scripts/prepare.sh",
+    ".ci/templates/bcs.yaml",
+    ".ci/test_deploy.py"
+  ],
+  "head_fast_test_failures": [
+    {
+      "package": "trpc.app.ForgeAgent",
+      "failing_test": "TestTRPCConfigAutomaticWebTarget",
+      "detail": "trpc_config_files_test.go:166 expects 2 internal clients, actual 3 after adding InspirationService"
+    },
+    {
+      "package": "trpc.app.ForgeAgent/quality",
+      "failing_test": "TestFunctionParameterLimit",
+      "detail": "runtime/agent/assembly.go:56:1 RunProjectReview has 6 parameters; maximum is 5"
+    },
+    {
+      "package": "trpc.app.ForgeAgent/runtime/agent",
+      "failing_test": "TestNativeUIFinishRepairsAtMostOnceAndNeverGuardsExistingTurns + TestNativeUIFinishRunnerDispatchesSyntheticFeedbackAndRepair",
+      "detail": "native_ui_finish_test.go mock uiFinishSandbox call-count mismatch (expected 1, actual 2)"
+    }
+  ]
+}

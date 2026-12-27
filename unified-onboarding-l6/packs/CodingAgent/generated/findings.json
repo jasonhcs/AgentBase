@@ -1,0 +1,206 @@
+{
+  "generated_at": "2026-12-24T03:47:55.046275+00:00",
+  "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+  "finding_count": 22,
+  "findings": [
+    {
+      "id": "B-01",
+      "severity": "P0",
+      "kind": "test_failure",
+      "file": "servers/forge-agent/runtime/agent/assembly.go",
+      "line": 56,
+      "expect_regex": "func RunProjectReview\\(",
+      "summary": "RunProjectReview has 6 params > max 5 (TestFunctionParameterLimit FAIL)"
+    },
+    {
+      "id": "B-02",
+      "severity": "P0",
+      "kind": "test_failure",
+      "file": "servers/forge-agent/trpc_config_files_test.go",
+      "line": 165,
+      "expect_regex": "if clients != 2",
+      "summary": "TestTRPCConfigAutomaticWebTarget FAIL (3 internal clients vs hardcoded want 2)"
+    },
+    {
+      "id": "B-03",
+      "severity": "P0",
+      "kind": "test_failure",
+      "file": "servers/forge-agent/runtime/agent/native_ui_finish_test.go",
+      "line": 41,
+      "expect_regex": "if s\\.calls == 1",
+      "summary": "TestNativeUIFinish* FAIL at HEAD (uiFinishSandbox mock call count mismatch)"
+    },
+    {
+      "id": "B-04",
+      "severity": "P0",
+      "kind": "panic_bug",
+      "file": "servers/forge-agent/orchestration/goal/service.go",
+      "line": 581,
+      "expect_regex": "plan\\.Revision",
+      "summary": "Worker.Progress(update_goal_plan) dereferences nil plan from UpdatePlan"
+    },
+    {
+      "id": "B-05",
+      "severity": "P0",
+      "kind": "bug",
+      "file": "servers/forge-agent/api/httpsse/handlers.go",
+      "line": 148,
+      "expect_regex": "WithCause\\(",
+      "summary": "HandleReloadContext returns non-nil ErrProtocolInvalid after 200 OK"
+    },
+    {
+      "id": "B-06",
+      "severity": "P0",
+      "kind": "bug",
+      "file": "servers/forge-agent/capabilities/tools/aigc_status_runner.go",
+      "line": 193,
+      "expect_regex": "readFileExact",
+      "summary": "FIXED at HEAD: Poll checks checker.Exists() on readFileExact error; timeout no longer grants empty-ledger resubmit",
+      "status": "fixed_verified_at_d79cbda34"
+    },
+    {
+      "id": "B-07",
+      "severity": "P0",
+      "kind": "security_bug",
+      "file": "servers/forge-agent/orchestration/webv2/platform_proxy.go",
+      "line": 232,
+      "expect_regex": "parsedQ\\.Get\\(\"conversation_id\"\\)",
+      "summary": "HPP risk: platform_proxy validates only first conversation_id query param"
+    },
+    {
+      "id": "B-08",
+      "severity": "P0",
+      "kind": "broken_script",
+      "file": "scripts/run_forge_agent.ps1",
+      "line": 130,
+      "expect_regex": "build-local\\.mjs",
+      "summary": "Windows launcher depends on deleted packages/agent-cli/scripts/build-local.mjs"
+    },
+    {
+      "id": "B-09",
+      "severity": "P0",
+      "kind": "bug",
+      "file": "servers/sre-dashboard/server/src/index.ts",
+      "line": 20,
+      "expect_regex": "buildDegradedServer",
+      "summary": "sre-dashboard /health freezes bootError string by value"
+    },
+    {
+      "id": "B-10",
+      "severity": "P0",
+      "kind": "broken_test",
+      "file": ".ci/test_deploy.py",
+      "line": 18,
+      "expect_regex": "deploy\\.yaml",
+      "summary": "CI test references disabled .ci/deploy.yaml and removed stages"
+    },
+    {
+      "id": "R-01",
+      "severity": "P1",
+      "kind": "bug",
+      "file": "servers/forge-agent/sandbox/cloudsandbox/gates_archive.go",
+      "line": 207,
+      "expect_regex": "func validateFileGate\\(.*baseline",
+      "summary": "validateFileGate ignores baseline parameter instead of honoring v1_migrated ceiling"
+    },
+    {
+      "id": "R-02",
+      "severity": "P1",
+      "kind": "shutdown_conflict",
+      "file": "servers/forge-agent/api/webv2_wire.go",
+      "line": 225,
+      "expect_regex": "20\\s*\\*\\s*time\\.Second",
+      "summary": "OnShutdown hardcodes 20s (cancels runs at 15s) contradicting trpc_go.yaml 36060s"
+    },
+    {
+      "id": "R-03",
+      "severity": "P1",
+      "kind": "security_gap",
+      "file": "servers/forge-agent/sandbox/cloudsandbox/net_guard.go",
+      "line": 32,
+      "expect_regex": "IsLinkLocalUnicast",
+      "summary": "ValidateOutboundURL fails open on DNS error and misses RFC1918/loopback/ULA"
+    },
+    {
+      "id": "R-04",
+      "severity": "P1",
+      "kind": "deadlock_risk",
+      "file": "servers/forge-agent/orchestration/goal/store/work_item.go",
+      "line": 78,
+      "expect_regex": "s\\.inTx\\(",
+      "summary": "ClaimWorkItem uses inTx instead of inLeaseTx (no 1213 deadlock retry) with reverse lock order"
+    },
+    {
+      "id": "R-05",
+      "severity": "P1",
+      "kind": "lock_io",
+      "file": "servers/forge-agent/orchestration/webv2/orchestrator.go",
+      "line": 276,
+      "expect_regex": "o\\.mu\\.Lock",
+      "summary": "Holds o.mu across Redis TryClaimRunActive network I/O"
+    },
+    {
+      "id": "R-06",
+      "severity": "P1",
+      "kind": "lock_degradation",
+      "file": "servers/forge-agent/runtime/context/request_budget.go",
+      "line": 625,
+      "expect_regex": "\\[0\\]",
+      "summary": "64-shard lock degrades to UserID[0]%64"
+    },
+    {
+      "id": "R-07",
+      "severity": "P1",
+      "kind": "config_drift",
+      "file": "servers/forge-agent/infra/config/context.go",
+      "line": 29,
+      "expect_regex": "func.*setDefaults|MaxBytes",
+      "summary": "setDefaults() and Resolved() diverge on ToolOutput/ReadFilePage/Summary defaults"
+    },
+    {
+      "id": "R-08",
+      "severity": "P1",
+      "kind": "ci_hygiene",
+      "file": "servers/auto-evolve/ci/pipeline.yml",
+      "line": 21,
+      "expect_regex": "golang:1\\.21",
+      "summary": "auto-evolve CI uses golang:1.21 below forge-agent go 1.24.1"
+    },
+    {
+      "id": "R-09",
+      "severity": "P1",
+      "kind": "db_session_leak",
+      "file": "servers/forge-agent/infra/mysql/schema.go",
+      "line": 86,
+      "expect_regex": "lock_wait_timeout",
+      "summary": "SET SESSION lock_wait_timeout=5 not restored on defer"
+    },
+    {
+      "id": "D-01",
+      "severity": "P2",
+      "kind": "doc_drift",
+      "file": "servers/forge-agent/main.go",
+      "line": 5,
+      "expect_regex": "a2a|18003|四",
+      "summary": "main.go header comment still references deleted a2a:18003 4th listener"
+    },
+    {
+      "id": "D-02",
+      "severity": "P2",
+      "kind": "doc_drift",
+      "file": "servers/forge-agent/deploy/docker/release/Dockerfile",
+      "line": 11,
+      "expect_regex": "trpc_go_\\*\\.yaml",
+      "summary": "Dockerfile top comment claims per-env trpc_go_*.yaml contradicting line 59"
+    },
+    {
+      "id": "D-03",
+      "severity": "P2",
+      "kind": "doc_drift",
+      "file": "scripts/run_forge_agent.sh",
+      "line": 177,
+      "expect_regex": "18003",
+      "summary": "run_forge_agent.sh port check still includes deleted A2A_PORT 18003"
+    }
+  ]
+}
