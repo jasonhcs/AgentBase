@@ -23,7 +23,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 import l6_verify_engine as engine
-from l6_native import digest, isolated_command, require
+from l6_native import digest, isolated_command, require, run_case
 import resolve_context
 import snapshot_quarantine as snapshot
 import verify_cross_repo_v4
@@ -33,7 +33,13 @@ import verify_pack_v4
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _control_sources():
+    return {str(p.relative_to(ROOT)): digest(p.read_bytes()) for folder in ("scripts", "tests")
+            for p in sorted((ROOT / folder).iterdir()) if p.suffix in (".go", ".py")}
+
+
 def synthetic_controls(tmp):
+    before = _control_sources()
     report = tmp / "controls.xml"
     run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
                           "tests/test_blind_snapshot.py", "tests/test_unified_suite.py",
@@ -52,7 +58,12 @@ def synthetic_controls(tmp):
     failures = [dict(test_id=case.get("name"), outcome=tag,
                      diagnostic_sha256=digest(ET.tostring(detail)))
                 for case in cases for tag in ("failure", "error", "skipped") for detail in case.findall(tag)]
-    return dict(status="PASS" if valid else "FAIL", executed=len(cases), exit_code=run.returncode,
+    after = _control_sources()
+    changes = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
+    if changes:
+        failures.append(dict(outcome="CHANGED_CONTROL_SOURCES", files=changes))
+    return dict(status="PASS" if valid and not changes else "FAIL", executed=len(cases), exit_code=run.returncode,
+                source_sha256=digest(json.dumps(before, sort_keys=True).encode()),
                 report_sha256=digest(report.read_bytes()), tests=names, output_sha256=output_hash,
                 failures=failures)
 
@@ -169,7 +180,7 @@ def public_mutations(base, deps, specs, tmp):
     return observations
 
 
-def public_versions(base, deps, tmp, tests, overlays, go):
+def public_versions(base, deps, tmp, tests, overlays, go, *, target_case=None):
     versions = {}
     for name, overlay in [("parent", None), *overlays]:
         tree = tmp / ("version_" + name)
@@ -180,12 +191,15 @@ def public_versions(base, deps, tmp, tests, overlays, go):
         if go:
             info["n_minus_1_breaks"] = len(verify_cross_repo_v4.check_n_minus_1_ca(str(base), str(tree)))
             info["architecture"] = observed(tree, deps, "^TestArchitectureImportBoundaries$", package="quality")
-            selectors = ["^TestL6TargetNilBaseNoPanic$", "^TestL6ContractPreservation$",
+            selectors = ["^TestL6ContractPreservation$",
                          "^Test(Error|Wrap|WithCause|CodeOf)"]
         else:
             selectors = ["server/test/unit/l6_budget_target.spec.ts", "server/test/unit/l6_budget_contract.spec.ts"]
         shutil.copytree(tests, tree, dirs_exist_ok=True)
         info["runs"] = [observed(tree, deps, test) for test in selectors]
+        if go:
+            require(target_case and target_case["failure"]["kind"] == "crash", "MISSING_GO_REGISTRATION")
+            info["runs"].insert(0, run_case(tree, target_case, 180, offline_go_modules=deps / "go"))
         versions[name] = info
     return versions
 
@@ -253,7 +267,8 @@ def public_go(base_ws, deps, work_tmp):
     }
     test_ov = work_tmp / "test_overlay"
     (test_ov / "servers" / "forge-agent" / "infra" / "errorcode").mkdir(parents=True)
-    (test_ov / "servers" / "forge-agent" / "infra" / "errorcode" / "l6_dual_track_test.go").write_text(
+    target_file = test_ov / "servers" / "forge-agent" / "infra" / "errorcode" / "l6_dual_track_test.go"
+    target_file.write_text(
         "package errorcode\n\n"
         "import (\n\t\"context\"\n\t\"errors\"\n\t\"fmt\"\n\t\"io/fs\"\n\t\"testing\"\n)\n\n"
         "// Target Fix (F -> P): WithCause(nil, err) and Wrap(nil, plainErr) must not panic, defaulting to ErrCLIExecutionFailed.\n"
@@ -286,7 +301,18 @@ def public_go(base_ws, deps, work_tmp):
         encoding="utf-8",
     )
 
-    orig_error_go = (base_ws / "servers" / "forge-agent" / "infra" / "errorcode" / "error.go").read_text(encoding="utf-8")
+    # Freeze this public fixture's existing contract before creating any example
+    # patches. Never infer the target line or expected result from a failed run.
+    anchor = u_spec["rules"][1]
+    target_case = dict(
+        test_id=target_file.relative_to(test_ov).as_posix() + "::TestL6TargetNilBaseNoPanic",
+        assertion_line=15,
+        failure=dict(kind="crash", path=anchor["anchor_file"], line=anchor["anchor_line"],
+                     function="WithCause", exception="runtime.Error", call_line=13,
+                     inputs=["nil", 'errors.New(" raw failure ")'],
+                     guard="err1 == nil || CodeOf(err1) != ErrCLIExecutionFailed.Code",
+                     message="runtime error: invalid memory address or nil pointer dereference"))
+    orig_error_go = (base_ws / anchor["anchor_file"]).read_text(encoding="utf-8")
 
     # Draft 1 (Defective: defaults `base == nil`, but breaks `errors.As(err, &coded)` in `Wrap` by wrapping with `base` instead of `coded`!)
     cand1 = work_tmp / "cand1_bad_contract"
@@ -316,7 +342,8 @@ def public_go(base_ws, deps, work_tmp):
 
     return dict(mutations=public_mutations(base_ws, deps, u_spec, work_tmp),
                 scripted_examples=public_versions(base_ws, deps, work_tmp, test_ov,
-                    [("bad_contract", cand1), ("bad_n_minus_1", cand2), ("corrected", cand3)], True))
+                    [("bad_contract", cand1), ("bad_n_minus_1", cand2), ("corrected", cand3)], True,
+                    target_case=target_case))
 
 
 def public_ts(cockpit_src, deps, work_tmp):
@@ -487,6 +514,8 @@ def check_observations(public, go):
     for name, version in versions.items():
         states = [v["status"] for v in version["runs"]]
         target = "RED" if name == "parent" else "GREEN"
+        if go:
+            target = "MATCHED_CRASH" if name == "parent" else "PASS"
         preservation = "RED" if name == "bad_contract" else "GREEN"
         if states[:2] != [target, preservation]:
             return False

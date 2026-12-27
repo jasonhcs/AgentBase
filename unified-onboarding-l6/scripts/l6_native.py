@@ -3,7 +3,9 @@
 The caller supplies test_id='<relative test path>::<test name>', assertion_line
 and, for expected red, failure={kind:'assertion', message:<exact message>}.
 Python crash cases additionally require path, function, inputs, exception and
-line. All commands, selectors and report paths are controlled here.
+line. Go nil dereferences require path, function, line, exception=runtime.Error,
+inputs as canonical Go expressions, call_line and the exact positive guard.
+All commands, selectors and report paths are controlled here.
 """
 from __future__ import annotations
 
@@ -139,7 +141,43 @@ def _pytest(tree, out, case, path, name, timeout, rep):
     return "MATCHED_ASSERTION"
 
 
-def _go(tree, out, case, path, name, timeout, rep):
+def _go_crash_contract(tree, out, case, path, name, timeout):
+    """Bind canonical argument expressions and an immediate positive guard before executing Go."""
+    failure = case["failure"]
+    target = relative(failure["path"])
+    require(Path(target).parent == Path(path).parent and target.endswith(".go")
+            and not target.endswith("_test.go") and (tree / target).is_file()
+            and re.fullmatch(r"[A-Za-z_]\w*", failure["function"])
+            and type(failure["line"]) is int and failure["line"] > 0
+            and failure["exception"] == "runtime.Error"
+            and failure["message"] == "runtime error: invalid memory address or nil pointer dereference",
+            "INVALID_GO_CRASH_REGISTRATION")
+    probe = Path(__file__).with_name("l6_go_crash.go")
+    cmd = ["go", "run", "/inspect.go", name, failure["function"], "/work/" + path, "/work/" + target]
+    rc, data, _ = isolated_command(tree, out, cmd, timeout, cwd="/tmp", bindings=[(probe, "/inspect.go")])
+    require(rc == 0, "INVALID_GO_CALL_OR_ASSERTION")
+    facts = json.loads(data)
+    require("nil" in facts["inputs"] and facts["inputs"] == failure["inputs"], "WRONG_CRASH_INPUT")
+    require(facts["call_line"] == failure["call_line"] and facts["guard"] == failure["guard"]
+            and facts["assertion_line"] == case["assertion_line"], "WRONG_GO_CALL_OR_GUARD")
+    return facts
+
+
+def _go_crash_stack(observed, package, path, name, failure, facts):
+    """A genuine runtime fault must originate in the direct nil argument dereference."""
+    message = "panic: " + failure["message"]
+    require([s for s in observed if s.startswith("panic:")] == [message + " [recovered]", message]
+            and any(re.fullmatch(r"\[signal SIGSEGV: .* addr=0x0 pc=0x[0-9a-f]+\]", s)
+                    for s in observed), "WRONG_GO_PANIC")
+    frames = [(observed[i-1].split("(", 1)[0], line.split(" +0x", 1)[0])
+              for i, line in enumerate(observed) if line.startswith("/work/")]
+    require(failure["line"] in (facts["derefs"] or []) and frames == [
+        (package + "." + failure["function"], f"/work/{failure['path']}:{failure['line']}"),
+        (package + "." + name, f"/work/{path}:{failure['call_line']}")], "WRONG_CRASH_LOCATION")
+    return "MATCHED_CRASH"
+
+
+def _go(tree, out, case, path, name, timeout, rep, *, modules=None):
     require(re.fullmatch(r"Test[A-Z0-9_]\w*", name), "INVALID_GO_TEST_ID")
     directory = (tree / path).parent
     module = directory
@@ -148,13 +186,23 @@ def _go(tree, out, case, path, name, timeout, rep):
     match = re.search(r"^module\s+([^\s]+)", (module / "go.mod").read_text(), re.M)
     require(match, "MISSING_GO_MODULE")
     package = (Path(match[1]) / directory.relative_to(module)).as_posix()
-    require(case.get("failure", {}).get("kind") != "crash", "UNSUPPORTED_GO_CRASH")
+    failure = case.get("failure", {})
+    crash = failure.get("kind") == "crash"
+    if crash:
+        started = time.monotonic()
+        facts = _go_crash_contract(tree, out, case, path, name, timeout)
+        rep["go_contract_sha256"] = digest(json.dumps(facts, sort_keys=True).encode())
+        timeout -= time.monotonic() - started
+        require(timeout > 0, "TIMEOUT")
     cmd = ["go", "test", "-json", "-mod=readonly", "-count=1", "-run", "^" + name + "$"]
-    if "anchor_file" in case:
+    if crash:
+        cmd.append("-gcflags=-l")
+    if crash or "anchor_file" in case:
         cmd.extend(["-covermode=count", "-coverprofile=/out/coverage"])
     cmd.append(".")
-    rc, raw, stderr = isolated_command(tree, out, cmd, timeout,
-                                        cwd=str(Path("/work") / directory.relative_to(tree)))
+    rc, raw, stderr = isolated_command(
+        tree, out, cmd, timeout, cwd=str(Path("/work") / directory.relative_to(tree)),
+        bindings=[(modules, "/offline")] if modules else (), env={"GOMODCACHE": "/offline"} if modules else {})
     rep.update(exit_code=rc, report_sha256=digest(raw), output_sha256=digest(raw + stderr))
     events = [json.loads(line) for line in raw.splitlines()]
     actions = [e["Action"] for e in events if e.get("Test")]
@@ -168,12 +216,20 @@ def _go(tree, out, case, path, name, timeout, rep):
     require(rc in (0, 1) and [a for a in actions if a != "output"] == ["run", terminal]
             and events[-1]["Action"] == terminal and "Test" not in events[-1],
             "INCONSISTENT_NATIVE_REPORT")
-    if "anchor_file" in case:
+    observed = [e["Output"].strip() for e in events if e.get("Test") == name and e["Action"] == "output"]
+    if crash and terminal == "fail":
+        if not any(s.startswith("panic:") for s in observed) and any(
+                s.startswith(f"{Path(path).name}:{case['assertion_line']}: ") for s in observed):
+            return "FAILED_ASSERTION"
+        return _go_crash_stack(observed, package, path, name, failure, facts)
+    if crash or "anchor_file" in case:
         covered = (out / "coverage").read_bytes()
         rep["coverage_sha256"] = digest(covered)
-        filename = (Path(match[1]) / (tree / case["anchor_file"]).relative_to(module)).as_posix()
+        anchor = failure["path"] if crash else case["anchor_file"]
+        anchor_line = facts["entry"] if crash else case["anchor_line"]
+        filename = (Path(match[1]) / (tree / anchor).relative_to(module)).as_posix()
         blocks = re.findall(r"^(.+):(\d+)\.\d+,(\d+)\.\d+ \d+ (\d+)$", covered.decode(), re.M)
-        require(any(f == filename and int(a) <= case["anchor_line"] <= int(b) and int(count) > 0
+        require(any(f == filename and int(a) <= anchor_line <= int(b) and int(count) > 0
                     for f, a, b, count in blocks), "MUTATION_SITE_NOT_EXECUTED")
     lines = (tree / path).read_text().splitlines()
     line = case["assertion_line"]
@@ -182,8 +238,6 @@ def _go(tree, out, case, path, name, timeout, rep):
             "INVALID_ASSERTION_LOCATION")
     if terminal == "pass":
         return "PASS"
-    failure = case.get("failure", {})
-    observed = [e["Output"].strip() for e in events if e.get("Test") == name and e["Action"] == "output"]
     if not failure and any(s.startswith(f"{Path(path).name}:{line}: ") for s in observed):
         return "FAILED_ASSERTION"
     require(failure.get("kind") == "assertion" and failure.get("message")
@@ -193,7 +247,7 @@ def _go(tree, out, case, path, name, timeout, rep):
     return "MATCHED_ASSERTION"
 
 
-def run_case(tree: Path, case: dict, timeout: float) -> dict:
+def run_case(tree: Path, case: dict, timeout: float, *, offline_go_modules=None) -> dict:
     started = time.monotonic()
     rep = dict(test_id=case.get("test_id"), executed=0, skipped=0, status="INVALID", passed=False)
     try:
@@ -206,7 +260,8 @@ def run_case(tree: Path, case: dict, timeout: float) -> dict:
         rep["runner"] = "go-json" if path.endswith(".go") else "pytest-junit"
         adapter = _go if path.endswith(".go") else _pytest
         with tempfile.TemporaryDirectory() as tmp:
-            status = adapter(tree, Path(tmp), case, path, name, timeout, rep)
+            opts = {"modules": offline_go_modules} if adapter == _go else {}
+            status = adapter(tree, Path(tmp), case, path, name, timeout, rep, **opts)
         rep.update(status=status, passed=status == "PASS")
     except (ValueError, OSError, KeyError, TypeError, ET.ParseError, AttributeError, IndexError) as exc:
         rep["reason"] = str(exc) if re.fullmatch("[A-Z_]+", str(exc)) else "INVALID_NATIVE_REPORT"
