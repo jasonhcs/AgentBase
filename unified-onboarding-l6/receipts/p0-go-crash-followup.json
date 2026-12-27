@@ -1,0 +1,95 @@
+{
+  "scope": "Supplement to the prior tool receipt. Synthetic fixtures only.",
+  "base_commit": "206ec9937822be8d5ec0aded56f33cd06c4232a2",
+  "original_receipt_sha256": "f3a05de5399bef53411f49fe1e615860851653b93473a714ef2dda9e87fd3254",
+  "original_failure": {
+    "status": "FAIL",
+    "exit_code": 1,
+    "executed": 54,
+    "junit_sha256": "6d943f675c6cf963a2c8004c3b82d25d25a65405ea977564af14e11ce6a7d3e8",
+    "summary_sha256": "1a7b90683c9765cad3a28c7cd37303ad0d8c5abd427b0658968559c20df4cd3d",
+    "failed_ids": "UNKNOWN. Original XML was not retained."
+  },
+  "reconstructed": {
+    "mixed_after_collection": {
+      "sha256": "ad9d42dd3f5f847db8e7fb94e60dd6fd933b90aeb6abffaac594b1b1bca48820",
+      "tests": 54,
+      "failed_ids": [
+        "test_p0_6_stock_entry_uses_strict_on_all_three"
+      ],
+      "skipped": 0
+    },
+    "stable": {
+      "sha256": "5ca5488462a1a3d60436603425ce1a74b2f5be15c7819cd44c6b99b1631b7e37",
+      "tests": 54,
+      "failed_ids": [],
+      "skipped": 0
+    },
+    "trigger": "Old collected test stubs the static checker. Late import calls the new strict CLI against a checker without that flag.",
+    "inference": "Reproduces the sole mismatched case with the same ordered test list. No proof of the exact original failed set."
+  },
+  "runtime": {
+    "go": "1.22.8",
+    "pytest": "9.0.3",
+    "python": "3.10.9",
+    "bubblewrap": "0.12.0"
+  },
+  "source_sha256": {
+    "scripts/l6_custody.py": "41ba5a10a59100742b17f10287b146d3a80cf8a080a1b8e1110555d287cf0d47",
+    "scripts/l6_native.py": "797dc9f90ff32186b1a3912f7f0d6067638ecd09fd4bd4f6f648786b3f63a00c",
+    "scripts/l6_pytest_probe.py": "8ee6985cd4322896f08f75157aa85d0f456ea733e3ebf20fa1169a8b91c89ce7",
+    "scripts/l6_verify_engine.py": "01997d0d8321ab225d584d53af6f836ef0c3cdaa9ff798043993632dccbac4f4",
+    "scripts/snapshot_quarantine.py": "90dd9cecb229b4781ea32aa6010db54cee6ee0c43ef7b15384e070b697dfd170",
+    "scripts/run_live_verification.py": "39b0a1f5d1a17af76c3d155228c38b1c0ea1b6660e45028f35c22a61bc10aaf4",
+    "scripts/l6_go_crash.go": "46d7e07debcf6048106a9e1083f8f7495a94476152d95b021d60406cedff94a7",
+    "tests/test_blind_snapshot.py": "a947c3fa233ed1d67b06ab0ecb258cfc6b452423f49f888a49eea0264c0dff51",
+    "tests/test_unified_suite.py": "4a59c1193e646ff32cf221c9d51156941d3248ddbe9a7e1842f90ff4ba4bbda4"
+  },
+  "commands": [
+    "python3 -m pytest -q -p no:cacheprovider tests --tb=short --junitxml=NEW_XML",
+    "python3 -B scripts/run_live_verification.py --json-out NEW_JSON"
+  ],
+  "suite": {
+    "sha256": "a47df6bc473d5189d25c5d5af80339a9cce2638e99da1db5f95e23f1c23daa13",
+    "tests": 63,
+    "failed_ids": [],
+    "skipped": 0
+  },
+  "tool": {
+    "executed": 60,
+    "exit_code": 0,
+    "status": "PASS",
+    "failures": [],
+    "report_sha256": "7354683adc660de4138c01e74e3f3f86936e24fb651c7dec37e4a1db127af871",
+    "source_sha256": "129944ea0ad6d7ac3e524684bbef805f4bfda32925399295ebeafa77d52abce3"
+  },
+  "public_go_target_on_synthetic_code": {
+    "parent": {
+      "test_sha256": "2d3d513188fcd4cada2b7da31fb9b4b2d5ffc65ae7e5339710e10fd3f1354ad3",
+      "report_sha256": "29ebe36b79c0fb0ed544d30e43608ca57fb6f0ff9b97b11ffb5b14a32bec7262",
+      "status": "MATCHED_CRASH",
+      "executed": 1,
+      "skipped": 0
+    },
+    "corrected": {
+      "test_sha256": "2d3d513188fcd4cada2b7da31fb9b4b2d5ffc65ae7e5339710e10fd3f1354ad3",
+      "report_sha256": "efaaee5853ef613070f57002d5bc357432884b04157b4d8ad38d43b195b0304f",
+      "status": "PASS",
+      "executed": 1,
+      "skipped": 0
+    }
+  },
+  "rejected_registrations": {
+    "path": "INVALID_GO_CRASH_REGISTRATION",
+    "frame": "INVALID_GO_CALL_OR_ASSERTION",
+    "callsite": "WRONG_GO_CALL_OR_GUARD",
+    "guard": "WRONG_GO_CALL_OR_GUARD",
+    "exception": "INVALID_GO_CRASH_REGISTRATION"
+  },
+  "boundary": "Only direct Go calls with statically bound nil input, a runtime fault at the registered dereference, and an immediate positive result check. Other panics remain unverified.",
+  "not_run": [
+    "Stock code, offline bundle and full public suite",
+    "Independent review",
+    "Pilot and formal evaluation"
+  ]
+}

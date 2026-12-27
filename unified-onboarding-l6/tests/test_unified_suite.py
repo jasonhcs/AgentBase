@@ -715,3 +715,87 @@ def test_p0_5_unfit_sealed_records_cannot_start_replay(tmp_path, role, field, va
     result = l6_verify_engine.verify_patch_dual_version(**_bundle(tmp_path, modify=change))
     assert not result["promoted"] and result["first_draft"]["status"] == "NOT_RUN"
     assert "seals" in result and "final_record" not in result
+
+
+def test_go_json_preregistered_nil_crash(tmp_path):
+    (tmp_path / "go.mod").write_text("module example.invalid/check\n\ngo 1.22\n")
+    source = tmp_path / "item.go"
+    target = tmp_path / "item_test.go"
+    parent = """package sample
+type Item struct{ Code int }
+func Bind(src *Item, cause error) *Item {
+    v := *src
+    return &v
+}
+"""
+    test = '''package sample
+import (
+    "testing"
+    "errors"
+)
+func TestTarget(t *testing.T) {
+    got := Bind(nil, errors.New("synthetic"))
+    if got == nil || got.Code != 7 {
+        t.Fatalf("got %v want seven", got)
+    }
+}
+'''
+    target.write_text(test)
+    source.write_text(parent)
+    registration = dict(kind="crash", path="item.go", line=4, function="Bind", exception="runtime.Error",
+                        message="runtime error: invalid memory address or nil pointer dereference",
+                        inputs=["nil", 'errors.New("synthetic")'], call_line=7, guard="got == nil || got.Code != 7")
+    case = dict(test_id="item_test.go::TestTarget", assertion_line=9, failure=registration)
+    old = run_case(tmp_path, case, 90)
+    assert old["status"] == "MATCHED_CRASH" and old["executed"] == 1, old
+    fixed = parent.replace("    v :=", "    if src == nil { return &Item{7} }\n    v :=")
+    source.write_text(fixed)
+    new = run_case(tmp_path, case, 90)
+    assert new["status"] == "PASS" and new["coverage_sha256"], new
+    assert old["test_sha256"] == new["test_sha256"]
+
+    # A green exit alone cannot substitute for the result guard.
+    target.write_text(test.replace("    if got", "    return\n    if got"))
+    early_return = run_case(tmp_path, case, 90)
+    assert early_return.get("reason") == "INVALID_GO_CALL_OR_ASSERTION", early_return
+    target.write_text(test)
+    source.write_text(fixed.replace("Item{7}", "Item{8}"))
+    wrong = run_case(tmp_path, case, 90)
+    assert wrong["status"] == "FAILED_ASSERTION" and wrong["executed"] == 1, wrong
+    for body, reason in (
+        (parent.replace("    v :=", '    panic("' + registration["message"] + '")\n    v :='), "WRONG_GO_PANIC"),
+        (parent.replace("    v :=", "\n    v :="), "WRONG_CRASH_LOCATION"),
+        (parent.replace("v := *src", "v := other(src)") +
+         "func other(p *Item) Item { return *p }\n", "WRONG_CRASH_LOCATION"),
+    ):
+        source.write_text(body)
+        bad = run_case(tmp_path, case, 90)
+        assert bad["status"] == "INVALID" and bad.get("reason") == reason and bad["executed"] == 1, bad
+
+    source.write_text(parent)
+    target.write_text(test.replace('"synthetic"', '"different"'))
+    mismatch = run_case(tmp_path, case, 90)
+    assert mismatch.get("reason") == "WRONG_CRASH_INPUT", mismatch
+
+
+def test_p0_6_midrun_source_change_is_ineligible(tmp_path, monkeypatch):
+    import run_live_verification as live
+
+    for folder in ("tests", "scripts"):
+        (tmp_path / folder).mkdir()
+    path = tmp_path / "scripts/runner.py"
+    path.write_text("before")
+    monkeypatch.setattr(live, "ROOT", tmp_path)
+
+    def emit_green(argv, **kwargs):
+        path.write_text("after")
+        names = [f"test_p0_{i}_control" for i in range(1, 7)] + [
+            "test_positive_target_crash_and_dual_track_cli", "test_go_json_native_mutant"]
+        (tmp_path / "controls.xml").write_text(
+            "<testsuite>" + "".join(f'<testcase name="{name}"/>' for name in names) + "</testsuite>")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(live.subprocess, "run", emit_green)
+    receipt = live.synthetic_controls(tmp_path)
+    assert receipt["status"] == "FAIL" and receipt["exit_code"] == 0
+    assert receipt["failures"] == [{"outcome": "CHANGED_CONTROL_SOURCES", "files": ["scripts/runner.py"]}]
