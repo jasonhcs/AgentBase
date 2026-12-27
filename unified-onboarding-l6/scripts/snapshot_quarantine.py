@@ -17,6 +17,7 @@ Features:
 from __future__ import annotations
 
 import argparse
+import ast
 import fnmatch
 import hashlib
 import json
@@ -169,15 +170,131 @@ AGENT_DOCS = {
 # Commit pinning excludes all subsequent additions, regardless of their names.
 # These rules also strip recognisable evaluation artefacts already in that commit.
 BLIND_ARTIFACT = re.compile(
-    r"(?:^|[._ -])(?:answers?|answer[-_]key|solutions?|gold(?:en)?[-_](?:patch|answer)|"
+    r"(?:^|[._ -])(?:answer[-_]key|gold(?:en)?[-_](?:patch|answer)|"
     r"judge|grader|holdout|hidden[-_]?tests?|tests?[-_]?(?:hidden|post[-_]?patch|added|later|holdout|judge)|"
     r"post[-_]?(?:patch|hoc)[-_]?(?:regression[-_]?)?tests?|(?:added|post|new|extra|later|patch|private|oracle|eval)[-_]?(?:regression[-_]?)?tests?|"
-    r"eval(?:uation)?s?|benchmarks?[-_]results?|receipts?|reports?|scorecards?|"
+    r"eval(?:uation)?s?|benchmarks?[-_]results?|scorecards?|"
     r"(?:old|business|repo|test|dep|knowledge|surface|code)[-_]?(?:graphs?|maps?|denominator)|"
     r"knowledge[-_]?packs?|business[-_]?coverage|ai[-_]?context|agent[-_]?(?:instructions|context)|"
-    r"history|historical[-_]?(?:results?|scores?)|prior[-_]runs?|past[-_]runs?|shared[-_]?cache|评测|评估|答案|评委|旧图|业务图谱)"
+    r"historical[-_]?(?:results?|scores?)|prior[-_]runs?|past[-_]runs?|shared[-_]?cache|评测|评估|答案|评委|旧图|业务图谱)"
     r"(?:$|[._ -])", re.I,
 )
+
+
+# Common product vocabulary is not sufficient evidence of evaluation material.
+# Stronger artefact and explicit exclusion rules always take precedence.
+PRODUCT_COLLISION = re.compile(
+    r"(?:^|[._ -])(?:answers?|solutions?|receipts?|reports?|history)(?:$|[._ -])", re.I)
+EVAL_CONTEXT = re.compile(
+    r"(?:^|[._ -])(?:benchmark|grading|evaluation|eval|historical|assessment|scoring|"
+    r"expected[-_]answers?|correct[-_]answers?|reference[-_](?:answer|solution)s?|"
+    r"gold(?:en)?|rubric|ground[-_]truth|held[-_]?out|results?|scores?|"
+    r"judge|answers?[-_]keys?)(?:$|[._ -])", re.I)
+TEMPLATE_SUFFIXES = {".html", ".htm", ".jinja", ".jinja2", ".j2", ".tmpl", ".twig", ".hbs", ".txt"}
+
+
+class AmbiguousArtifact(ValueError):
+    def __init__(self, paths):
+        super().__init__("AMBIGUOUS_BLIND_ARTIFACT")
+        self.audit = {"reason": str(self), "ambiguous_count": len(paths),
+                      "path_sha256": sorted(_digest(p.encode()) for p in paths)}
+
+
+def _collision_reason(parts):
+    if not any(PRODUCT_COLLISION.search(p) for p in parts):
+        return None
+    leaf = Path(parts[-1])
+    if (any(EVAL_CONTEXT.search(p) for p in parts)
+            or (any(p in {"answers", "solutions"} for p in parts[:-1])
+                and leaf.stem in {"answer", "answers", "solution", "solutions"})
+            or leaf.suffix in {".md", ".rst", ".json", ".jsonl", ".xml", ".csv", ".log",
+                               ".patch", ".diff", ".pdf", ".zip", ".tar", ".gz"}):
+        return "evaluation_material"
+    return "context_required"
+
+
+def _product_context(root: Path, inventory, pinned: bool) -> dict:
+    """Confirm collisions from retained, same-version neighbours without executing imports."""
+    preserved, unresolved = {}, []
+    parsed = {}
+
+    def syntax(path):
+        key = path.as_posix()
+        if key not in inventory:
+            return None
+        if key not in parsed:
+            try:
+                parsed[key] = ast.parse((root / path).read_bytes())
+            except (ValueError, SyntaxError, UnicodeError):
+                parsed[key] = None
+        return parsed[key]
+
+    def imported(path):
+        # Either spelling of a local relative import in a sibling module.
+        for sibling in (root / path.parent).glob("*.py"):
+            rel = sibling.relative_to(root)
+            if rel == path or rel.name.startswith("test_") or rel.name.endswith("_test.py"):
+                continue
+            tree = syntax(rel)
+            if tree is not None:
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom) and node.level == 1:
+                        if (node.module == path.stem or
+                                (not node.module and any(n.name == path.stem for n in node.names))):
+                            return True
+        return False
+
+    def package(path):
+        # Require a real package boundary and a second module defining behaviour.
+        if syntax(path / "__init__.py") is None:
+            return False
+        for sibling in (root / path).glob("*.py"):
+            tree = syntax(sibling.relative_to(root))
+            if tree and any(isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                            for n in tree.body):
+                return True
+        return False
+
+    def evidence(path):
+        if not pinned:
+            return None
+        parents = {p.lower() for p in path.parts[:-1]}
+        suffix = path.suffix.lower()
+        if suffix == ".py":
+            tree = syntax(path)
+            if tree is None:
+                return None
+            if imported(path):
+                return "relative_import"
+            if PRODUCT_COLLISION.search(path.name) and re.search(r"answers?|solutions?", path.stem, re.I):
+                return None
+            if package(path.parent):
+                return "python_package"
+            if path.name == "apps.py" and any(isinstance(node, ast.ClassDef)
+                                               and node.bases for node in tree.body):
+                return "application_registration"
+        if path.stem.lower() in {"answers", "answer", "solution", "solutions"}:
+            return None
+        if suffix in TEMPLATE_SUFFIXES and parents.intersection({"templates", "views", "layouts"}):
+            text = (root / path).read_text(errors="replace")
+            if re.search(r"{{.+?}}|{%.*?%}|<[a-zA-Z][^>]*>", text, re.S):
+                return "template_structure"
+        if (parents.intersection({"static", "locale", "assets"}) and not PRODUCT_COLLISION.search(path.name)
+                and any(package(p) for p in path.parents)):
+            return "package_asset"
+        return None
+
+    for rel in inventory:
+        if blind_exclusion(rel) != "context_required":
+            continue
+        proof = evidence(Path(rel))
+        if proof:
+            preserved[_digest(rel.encode())] = proof
+        else:
+            unresolved.append(rel)
+    if unresolved:
+        raise AmbiguousArtifact(unresolved)
+    return {"preserved_count": len(preserved), "evidence_by_path_sha256": preserved}
 
 
 def blind_exclusion(rel: str) -> str | None:
@@ -189,11 +306,9 @@ def blind_exclusion(rel: str) -> str | None:
     if (any(p.startswith(".env") for p in parts) or is_secret_name(parts[-1])
             or (Path(parts[-1]).suffix not in SOURCE_SUFFIXES and any(is_secret_name(p) for p in parts[:-1]))):
         return "secret_files"
-    if any(p in BLIND_METADATA or (BLIND_ARTIFACT.search(p) and not (
-            Path(p).stem in {"history", "report", "reports"} and Path(p).suffix in SOURCE_SUFFIXES))
-           for p in parts):
+    if any(p in BLIND_METADATA or BLIND_ARTIFACT.search(p) for p in parts):
         return "evaluation_material"
-    return None
+    return _collision_reason(parts)
 
 
 def _digest(data: bytes) -> str:
@@ -230,8 +345,10 @@ def verify_blind_snapshot(root: Path) -> dict:
     meta, audit = [(root / f).read_bytes() for f in BLIND_METADATA]
     result = json.loads(meta)
     expected = json.loads(audit)
-    if (not inventory or result.get("snapshot_version") != "v4-blind-1"
-            or any(blind_exclusion(p) for p in inventory)
+    if (not inventory or result.get("snapshot_version") != "v4-blind-2"
+            or any(blind_exclusion(p) not in (None, "context_required") for p in inventory)
+            or result.get("production_context") != _product_context(
+                root, inventory, result.get("source_commit_sha") != "NO_GIT_WORKTREE")
             or result.get("tree_sha256") != _digest(_encoded(inventory))
             or result.get("leakage_audit_sha256") != _digest(audit)
             or result != dict(expected, leakage_audit_sha256=_digest(audit))
@@ -250,6 +367,8 @@ def _blind_snapshot(src: Path, dest: Path, commit: str | None, excludes: list[st
         if "\\" in rel or any(p in ("", ".", "..") for p in rel.split("/")):
             raise ValueError("INVALID_SNAPSHOT_PATH")
         reason = blind_exclusion(rel)
+        if reason == "context_required":
+            reason = None  # defer until the filtered package/import graph is available
         if directory and reason == "secret_files" and not Path(rel).name.lower().startswith(".env"):
             reason = None  # inspect child names, keeping source such as credentials/validator.py
         for pattern_list, key in ((quarantine, "quarantined_docs"), (excludes, "exclude_globs")):
@@ -337,10 +456,11 @@ def _blind_snapshot(src: Path, dest: Path, commit: str | None, excludes: list[st
     if not inventory:
         raise ValueError("EMPTY_BLIND_SNAPSHOT")
     audit = {
-        "snapshot_version": "v4-blind-1", "source_commit_sha": head, "commit_sha": head,
+        "snapshot_version": "v4-blind-2", "source_commit_sha": head, "commit_sha": head,
         "tree_sha256": _digest(_encoded(inventory)), "included_file_count": len(inventory),
         "excluded_counts": counts, "detected_sensitive_file_count": counts["secret_files"],
         "stripped_existing_agent_docs": True, "contact_history": "NOT_RUN",
+        "production_context": _product_context(dest, inventory, head != "NO_GIT_WORKTREE"),
         "policy_sha256": _digest(_encoded([sorted(excludes), sorted(quarantine)])),
     }
     audit["snapshot_id"] = _digest(_encoded(audit))
@@ -634,6 +754,9 @@ def main(argv: list[str] | None = None) -> int:
             strip_existing_agent_docs=args.strip_agent_docs,
             blind_eval=args.blind_eval,
         )
+    except AmbiguousArtifact as exc:
+        print(json.dumps(exc.audit, sort_keys=True), file=sys.stderr)
+        return 1
     except Exception as exc:
         reason = str(exc) if re.fullmatch(r"[A-Z_]+", str(exc)) else type(exc).__name__
         print(f"[SNAPSHOT BLOCKED] {reason}", file=sys.stderr)

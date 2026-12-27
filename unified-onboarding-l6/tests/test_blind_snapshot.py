@@ -72,3 +72,72 @@ def test_blind_link_escape(tmp_path, pinned):
         snapshot.create_quarantined_snapshot(src, dest, blind_eval=True,
                                              commit=commit_source(src) if pinned else None)
     assert not dest.exists()
+
+
+@pytest.mark.parametrize("package,plugin,template", [
+    ("pkg/exporters", "pkg/plugins/reports", "templates/mail_history.html"),
+    ("src/renamed/features", "src/renamed/extensions/reports", "themes/templates/invoice_history.jinja2"),
+])
+def test_versioned_product_context_and_evaluation_quarantine(tmp_path, package, plugin, template):
+    src = tmp_path / "app"
+    keep = {
+        f"{package}/__init__.py": "from .answers import format_item\n",
+        f"{package}/answers.py": "def format_item(x):\n    return str(x)\n",
+        f"{plugin}/__init__.py": "from .apps import Plugin\n",
+        f"{plugin}/apps.py": "class Plugin:\n    name = 'printing'\n",
+        f"{plugin}/models.py": "class Document:\n    pass\n",
+        f"{plugin}/templates/list.html": "<li>{{ number }}</li>",
+        template: "<p>{{ subject }}</p>\n",
+        "public.py": "def visible():\n    return True\n",
+    }
+    excluded = [
+        "evaluation/exporters/answers.py", "judge/plugins/reports/apps.py",
+        "historical-evaluation/templates/mail_history.html", "old-map.json",
+        "reports/results.json", "answers/solution.py", "test_hidden_cases.py",
+        f"{plugin}/prod_credentials.yaml", f"{plugin}/answer_key.py",
+        f"{plugin}/secret-settings.json", "agent-instructions.md",
+    ]
+    for path, body in {**keep, **dict.fromkeys(excluded, "def excluded_fixture():\n    pass\n")}.items():
+        dest = src / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(body)
+    pin = commit_source(src)
+    (src / "tests").mkdir()
+    (src / "tests/test_more.py").write_text("pass")
+    (src / package / "answers.py").write_text("post-pin")
+    pair = []
+    for name in ("first", "second"):
+        dest = tmp_path / name
+        result = snapshot.create_quarantined_snapshot(src, dest, commit=pin, blind_eval=True)
+        assert set(snapshot.file_inventory(dest)) == set(keep) | set(snapshot.BLIND_METADATA)
+        assert all((dest / k).read_text() == v for k, v in keep.items())
+        assert snapshot.verify_blind_snapshot(dest) == result
+        assert result["production_context"]["preserved_count"] >= 5
+        assert "answers.py" not in json.dumps(result)
+        pair.append((result, snapshot.file_inventory(dest)))
+    assert pair[0] == pair[1]
+    assert (src / package / "answers.py").read_text() == "post-pin"
+    explicit = tmp_path / "explicit"
+    snapshot.create_quarantined_snapshot(src, explicit, commit=pin, blind_eval=True,
+                                         extra_excludes=[template, f"{plugin}/**"])
+    assert not (explicit / template).exists() and not (explicit / plugin).exists()
+    (src / "link").symlink_to("../outside")
+    with pytest.raises(PermissionError, match="SYMLINK_ESCAPE_BLOCKED"):
+        snapshot.create_quarantined_snapshot(src, tmp_path / "bad", commit=commit_source(src), blind_eval=True)
+
+
+def test_unresolved_artifact_blocks_with_redacted_audit(tmp_path):
+    src = tmp_path / "app"
+    src.mkdir()
+    (src / "working.py").write_text("pass")
+    (src / "answers.py").write_text("RESULT = 'ambiguous-fixture'")
+    commit = commit_source(src)
+    dest = tmp_path / "snapshot"
+    proc = subprocess.run([sys.executable, str(SCRIPTS / "snapshot_quarantine.py"),
+                           "--blind-eval", "--repo", str(src), "--commit", commit, "--dest", str(dest)],
+                          capture_output=True, text=True)
+    assert proc.returncode == 1 and not dest.exists()
+    audit = json.loads(proc.stderr)
+    assert audit["reason"] == "AMBIGUOUS_BLIND_ARTIFACT" and audit["ambiguous_count"] == 1
+    assert len(audit["path_sha256"][0]) == 64
+    assert "answers.py" not in proc.stderr and "ambiguous-fixture" not in proc.stderr
