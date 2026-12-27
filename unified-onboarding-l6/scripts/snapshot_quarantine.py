@@ -175,7 +175,7 @@ BLIND_ARTIFACT = re.compile(
     r"eval(?:uation)?s?|benchmarks?[-_]results?|receipts?|reports?|scorecards?|"
     r"(?:old|business|repo|test|dep|knowledge|surface|code)[-_]?(?:graphs?|maps?|denominator)|"
     r"knowledge[-_]?packs?|business[-_]?coverage|ai[-_]?context|agent[-_]?(?:instructions|context)|"
-    r"history|prior[-_]runs?|past[-_]runs?|shared[-_]?cache|评测|评估|答案|评委|旧图|业务图谱)"
+    r"history|historical[-_]?(?:results?|scores?)|prior[-_]runs?|past[-_]runs?|shared[-_]?cache|评测|评估|答案|评委|旧图|业务图谱)"
     r"(?:$|[._ -])", re.I,
 )
 
@@ -186,7 +186,8 @@ def blind_exclusion(rel: str) -> str | None:
         return "noise_dirs"
     if any(p in AGENT_DOCS or p.endswith(".instructions.md") or fnmatch.fnmatch(p, "agents*.md") for p in parts):
         return "stripped_agent_docs"
-    if any(p.startswith(".env") or is_secret_name(p) for p in parts):
+    if (any(p.startswith(".env") for p in parts) or is_secret_name(parts[-1])
+            or (Path(parts[-1]).suffix not in SOURCE_SUFFIXES and any(is_secret_name(p) for p in parts[:-1]))):
         return "secret_files"
     if any(p in BLIND_METADATA or (BLIND_ARTIFACT.search(p) and not (
             Path(p).stem in {"history", "report", "reports"} and Path(p).suffix in SOURCE_SUFFIXES))
@@ -245,10 +246,12 @@ def _blind_snapshot(src: Path, dest: Path, commit: str | None, excludes: list[st
     counts = dict.fromkeys(("noise_dirs", "secret_files", "stripped_agent_docs", "exclude_globs",
                             "quarantined_docs", "evaluation_material", "internal_symlinks"), 0)
 
-    def accept(rel: str) -> bool:
+    def accept(rel: str, directory: bool = False) -> bool:
         if "\\" in rel or any(p in ("", ".", "..") for p in rel.split("/")):
             raise ValueError("INVALID_SNAPSHOT_PATH")
         reason = blind_exclusion(rel)
+        if directory and reason == "secret_files" and not Path(rel).name.lower().startswith(".env"):
+            reason = None  # inspect child names, keeping source such as credentials/validator.py
         for pattern_list, key in ((quarantine, "quarantined_docs"), (excludes, "exclude_globs")):
             if not reason and any(matches_any_glob(p.as_posix(), pattern_list)
                                   for p in (Path(rel), *Path(rel).parents)):
@@ -272,6 +275,8 @@ def _blind_snapshot(src: Path, dest: Path, commit: str | None, excludes: list[st
         path.chmod(0o755 if executable else 0o644)
 
     head = "NO_GIT_WORKTREE"
+    if (src / ".git").is_symlink():
+        raise PermissionError("SYMLINK_ESCAPE_BLOCKED")
     if commit or (src / ".git").exists():
         git = ["git", "--no-replace-objects", "-C", str(src)]
         if Path(subprocess.check_output(git + ["rev-parse", "--show-toplevel"], text=True).strip()) != src:
@@ -319,7 +324,7 @@ def _blind_snapshot(src: Path, dest: Path, commit: str | None, excludes: list[st
                         raise PermissionError("SYMLINK_ESCAPE_BLOCKED")
                     if name in dirs:
                         dirs.remove(name)
-                elif not accept(rel):
+                elif not accept(rel, directory=name in dirs):
                     if name in dirs:
                         dirs.remove(name)
                 elif name in files:

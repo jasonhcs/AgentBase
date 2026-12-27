@@ -23,8 +23,8 @@ def commit_source(src):
 @pytest.mark.parametrize("pinned", [False, True])
 def test_blind_snapshot(tmp_path, pinned):
     src, dest = tmp_path / "sample", tmp_path / "snapshot"
-    kept = ["app.py", "src/secret_redactor.go", "src/CredentialStore.ts", "tests/test_native.py"]
-    dropped = [".env.example", "prod_secret.yaml", "gcp-Credentials.json", "private.key",
+    kept = ["app.py", "src/secret_redactor.go", "src/CredentialStore.ts", "credentials/validator.py", "tests/test_native.py"]
+    dropped = [".env.example", "prod_secret.yaml", "gcp-Credentials.json", "credentials/settings.json", "private.key",
                "docs/old-graph.md", "eval/results.json", "judge/hidden.py", "report.md",
                "old/business-map.json", "test-map.json", "answers/solution.py", "test_added_tests.py",
                "more/.agents/skill.md", "more/AGENTS.md", "nested/.cache/x", "node_modules/i",
@@ -48,7 +48,7 @@ def test_blind_snapshot(tmp_path, pinned):
     assert rep == snapshot.verify_blind_snapshot(dest)
     assert rep["source_commit_sha"] == (sha if pinned else "NO_GIT_WORKTREE")
     assert len(rep["snapshot_id"]) == len(rep["tree_sha256"]) == 64
-    assert rep["detected_sensitive_file_count"] == 4
+    assert rep["detected_sensitive_file_count"] == 5
     assert set(snapshot.file_inventory(dest)) == set(kept) | set(snapshot.BLIND_METADATA)
     assert not (dest / ".git").exists()
     assert all((dest / rel).read_text() == "fixture" for rel in kept)
