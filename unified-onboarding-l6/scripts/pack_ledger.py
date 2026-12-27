@@ -30,7 +30,10 @@ def write_ledger(generated, name, commit, config, datasets):
         for i in range(0, len(rows), SIZE):
             group = rows[i:i + SIZE]
             body = b"".join(encode({"id": sha(encode([kind, row])), "value": row}) + b"\n" for row in group)
-            raw = gzip.compress(body, mtime=0)
+            # CPython 3.10 and 3.11 use different OS tags even on the same
+            # host. Freeze the Unix tag used by the published v4.1 shards.
+            raw = bytearray(gzip.compress(body, compresslevel=9, mtime=0))
+            raw[9] = 3
             path = f"{kind}-{i // SIZE:05}.jsonl.gz"
             (root / path).write_bytes(raw)
             manifest["shards"].append({"kind": kind, "file": path, "count": len(group), "sha256": sha(raw)})

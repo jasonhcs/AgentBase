@@ -166,7 +166,10 @@ def _go_crash_contract(tree, out, case, path, name, timeout):
 def _go_crash_stack(observed, package, path, name, failure, facts):
     """A genuine runtime fault must originate in the direct nil argument dereference."""
     message = "panic: " + failure["message"]
-    require([s for s in observed if s.startswith("panic:")] == [message + " [recovered]", message]
+    # The Go 1.22 synthetic runner emits two lines. The Go 1.25 stock
+    # toolchain emits a single recovered/repanicked line for the same fault.
+    panics = [s for s in observed if s.startswith("panic:")]
+    require(panics in ([message + " [recovered]", message], [message + " [recovered, repanicked]"])
             and any(re.fullmatch(r"\[signal SIGSEGV: .* addr=0x0 pc=0x[0-9a-f]+\]", s)
                     for s in observed), "WRONG_GO_PANIC")
     frames = [(observed[i-1].split("(", 1)[0], line.split(" +0x", 1)[0])
@@ -175,6 +178,16 @@ def _go_crash_stack(observed, package, path, name, failure, facts):
         (package + "." + failure["function"], f"/work/{failure['path']}:{failure['line']}"),
         (package + "." + name, f"/work/{path}:{failure['call_line']}")], "WRONG_CRASH_LOCATION")
     return "MATCHED_CRASH"
+
+
+def offline_go(modules):
+    """Expose only the selected toolchain and this run's private module tree."""
+    binary = shutil.which("go")
+    require(binary and modules.is_dir(), "MISSING_OFFLINE_GO_DEPS")
+    go = Path(binary).resolve().parent.parent
+    require((go / "VERSION").is_file() and (go / "src/runtime").is_dir(), "MISSING_GO_TOOLCHAIN")
+    return ("/tools/go/bin/go", [(modules, "/offline"), (go, "/tools/go")],
+            dict(GOMODCACHE="/offline", GOROOT="/tools/go", CGO_ENABLED="0"))
 
 
 def _go(tree, out, case, path, name, timeout, rep, *, modules=None):
@@ -200,9 +213,12 @@ def _go(tree, out, case, path, name, timeout, rep, *, modules=None):
     if crash or "anchor_file" in case:
         cmd.extend(["-covermode=count", "-coverprofile=/out/coverage"])
     cmd.append(".")
+    bindings, env = [], {}
+    if modules:
+        cmd[0], bindings, env = offline_go(modules)
     rc, raw, stderr = isolated_command(
         tree, out, cmd, timeout, cwd=str(Path("/work") / directory.relative_to(tree)),
-        bindings=[(modules, "/offline")] if modules else (), env={"GOMODCACHE": "/offline"} if modules else {})
+        bindings=bindings, env=env)
     rep.update(exit_code=rc, report_sha256=digest(raw), output_sha256=digest(raw + stderr))
     events = [json.loads(line) for line in raw.splitlines()]
     actions = [e["Action"] for e in events if e.get("Test")]

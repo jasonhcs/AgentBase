@@ -41,21 +41,45 @@ python3 scripts/verify_pack_v4.py packs/CodingAgent "$CA" --strict-v4 --check-si
 python3 scripts/verify_pack_v4.py packs/cockpit "$COCKPIT" --strict-v4 --check-single-read-index --check-doc-consistency
 ```
 
-[静态回执](../receipts/p0-static.json)保存按文件计算的文档与源码锚点摘要。完整副本复核方式见 `tests/test_p0_receipts.py`。旧实验只有[汇总](../receipts/p0-history.json)，原始逐轮评分未提供。工具负控与改码证据分开。
+[门禁回执](../receipts/p0-gates.json)分别列出完整性与闭合检查的参数及退出码，保留跨仓告警。[静态回执](../receipts/p0-static.json)保存按文件计算的文档与源码锚点摘要。完整副本复核方式见 `tests/test_p0_receipts.py`。旧实验只有[汇总](../receipts/p0-history.json)，原始逐轮评分未提供。工具负控与改码证据分开。
 
-## 并行验证引擎的预定交接接口
+## 引擎交接与执行
 
-以下为协调者提供的预定接口，待集成提交后以 `--help` 和实际调用复核。此阶段不会执行以下命令。预测、改前 A、首稿后 B、目标测试和保管记录各自独立。公开记录校验的摘要与引擎 manifest 的文件摘要须分别核对。分母和保管记录只由独立评审侧提供。
+在 Linux 受控环境使用 bubblewrap、Git、Go、带 pytest 与 PyYAML 的 Python 3。使用私有临时目录。测试进程只读绑定代码、工具链和指定离线依赖，不挂载宿主工作目录或用户缓存。需确认隔离中的解释器本身可导入 pytest。合成保管测试对一次性收件目录分配独立数字 UID，不创建账号。环境不符记未验。
+
+`--blind-eval` 只接受可核的固定源码。源仓使用完整提交号，真实工件须由外部持有输入和摘要。对已隔离副本复用时保留元数据和泄漏审计，禁止事后补策略。以下三条命令分别由隔离执行方在不同交接节点调用，所有输出路径都是新文件。盲测快照若因文件歧义被拒，保留拒绝与路径摘要，不得静默排除有产品上下文的同名代码。
 
 ```bash
-python3 scripts/l6_verify_engine.py verify-understanding --repo "$SRC" --spec "$SPEC" \
+python3 scripts/snapshot_quarantine.py --blind-eval --repo "$SRC" --commit "$FULL_SHA" --dest "$SNAP"
+python3 scripts/l6_verify_engine.py verify-understanding --repo "$SNAP" --spec "$SPEC" \
   --denominator "$DENOM" --denominator-sha256 "$DENOM_PIN" --commit "$FULL_SHA" --json-out "$NEW_UNDERSTANDING"
-python3 scripts/l6_verify_engine.py verify-patch --repo "$SRC" --prediction-manifest "$P/manifest.json" \
+python3 scripts/l6_verify_engine.py verify-patch --repo "$SNAP" --prediction-manifest "$P/manifest.json" \
   --track-a-dir "$A" --track-b-dir "$B" --target-dir "$TARGET" --first-draft "$FIRST" \
   --custody "$LEDGER" --custody-sha256 "$PIN" --patch "$DIFF" --commit "$FULL_SHA" --json-out "$NEW_PATCH"
 ```
 
-生产文件覆盖目录通过 `--candidate-overlay-dir` 与 `--patch` 二选一。按需传入已冻结的 `--manifest` 和 `--label`。禁止共享依赖直连和合并测试目录。
+生产文件覆盖目录通过 `--candidate-overlay-dir` 与 `--patch` 二选一。有策略时在快照导出环节传入 `--manifest` 和 `--label`。禁止共享依赖直连和合并测试目录。
+
+### 输入与回执
+
+1. 理解卷与独立分母均为 `{snapshot_id,rules:[...]}`，独立分母由评审持有并固定原始文件 SHA-256。每条含 `id, claim, anchor_file, anchor_line, mutant_old, mutant_new, case`，分母另含 `behavior_authority, authority_basis`。交卷另含公开四栏 `record`，可附单个测试文件 `test_file_rel, test_file_content`。行为依据和源码位置须相符，不能用交卷总数当分母。原生测试登记用 `test_id=相对路径::用例名` 及 `assertion_line`，预期红须提供 `failure.kind` 和精确消息。变异仅接受登记断言。Python 和 Go 的防崩溃目标另核输入、异常和生产帧，Go 只支持同包直接调用的受限 nil 解引用与紧随的返回值守卫。
+2. 每个 `record` 和改前 `P/manifest.json` 本身都须满足[公开预测字段](wave2-four-column-protocol.md)。`business_id` 对应规则或目标身份，`version` 为 `snapshot_id`。现存断言锚点指向父版测试，新增测试通过独立 case 交接。无原生断言须明确 `NO_ASSERTION:` 缺口。提交预测时不得伪填终验回执。
+3. 目标、A、B 由独立作者在单独收件目录分别提交 `manifest.json` 和测试文件。清单含 `role`（target、track_a 或 track_b）、独立填写的 `record` 和非空 `cases`。目标另含 `production_paths`。三个角色只对齐业务身份和版本，A、B 按各自授权材料独立写预测，均只允许有据且无未决的 SPEC_CONFIRMED。待确认意图返回未验，不能作为保持失败。已知缺陷可以预登记为纠正目标。
+4. 按目标、改前预测与 A、首稿、B、终稿交接。首稿前的两份材料分别封存。受控执行方在每次交接调用 `l6_custody.freeze`，将 `{snapshot_id,events}` 保存在独立 0600 文件并外部固定原始 SHA-256。工具校验顺序、权限、材料身份与摘要。真实作者、见过的内容与是否存在副本需独立方管控。合成示例见 `tests/test_unified_suite.py` 的 `_understand` 和 `_bundle`，禁止分发评审分母与测试。
+5. 改码回执中的 `prediction_sha256` 绑定预测文件原始字节，`record_prediction_sha256` 是归一化记录摘要。验证通过的条目由执行方据实组装 `final_record`，再调用公开终验校验。其 `receipt.sha256` 按 `l6_custody.canonical` 计算，理解项取 `[original_run,mutant_run]`，改码取 `final.matrix`。首稿矩阵独立保留。无效首稿不能用合格终稿冲销。指定用例与原生执行必须同时核验。工具通过没有独立签准效力。
+
+### 工具自检与公开回放
+
+```bash
+python3 -m pytest -q -p no:cacheprovider tests --tb=short --junitxml="$NEW_SUITE_XML"
+python3 -B scripts/run_live_verification.py --json-out "$NEW_CONTROLS"
+python3 -B scripts/run_live_verification.py --stock-root "$STOCK" --public-static-root "$COPIES" \
+  --offline-bundle "$BUNDLE" --bundle-sha256 "$BUNDLE_PIN" --public-go-fixture --json-out "$NEW_STOCK"
+```
+
+`STOCK` 下要求 Web、CodingAgent、cockpit 三个仓具备包中指定提交。按版本导出，拒绝时不会用普通副本代替。独立的 `COPIES` 按同名布局提供固定源码副本，仅做 `public_static` 严格完整性、跨仓检查和原查询回源。两个输出分别判读。动态执行只用盲测副本。依赖由执行方提供私有、无链接、无凭据、已固定摘要的 tar，包含 `go/` 模块缓存布局、`node_modules/` 及可选 `server/node_modules/`。Go 实例使用 PATH 中受信工具链并关闭 CGO，Vitest 临时配置副本和本地回环名只在隔离内生效。缺离线包不能报告完整回放。
+
+`--public-go-fixture` 在完整历史仓不能导出时允许另建固定范围的公开错误码包练习，仅含 errorcode、quality、domain/constants、Go 模块声明和错误码表。该范围内的架构扫描和 N-1 观察不代表整仓验收，完整盲测失败仍退出 1。示例目标使用预登记异常栈，其他脚本样例的红绿变化只记观察，不作正式变异归因。合成正负控结果、公开历史观察和真实 Agent 效果须分列。
 
 ## 带固定源码的复算
 

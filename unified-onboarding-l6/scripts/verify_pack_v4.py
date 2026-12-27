@@ -380,6 +380,8 @@ def main(argv: list[str] | None = None) -> int:
     exit_code = 1 if errors else 0
     summary = {
         "verifier_version": "v4.1",
+        "strict_v4_requested": args.strict_v4,
+        "require_resolved": args.require_resolved,
         "coverage_status": surface_status,
         "unresolved_count": unresolved_count,
         "pack_dir": pack,

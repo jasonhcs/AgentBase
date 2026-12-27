@@ -11,9 +11,9 @@
    - 使用 Go 原生编译器标准库 `go/ast`（[scripts/go_ast_semantic.go](scripts/go_ast_semantic.go)）、Python `ast` 及 TS/JS 依赖图与 Tarjan 强连通分量（SCC）环检测（[scripts/extract_v4.py](scripts/extract_v4.py)），生成静态候选分片账本 `generated/inventory/manifest.json` 及导航摘要；
    - 保留 700:1–1600:1 五级容量硬预算、`generated/index.json` 单读倒排索引、`findings.json` 自失效源码指纹与 `--prev-snapshot` 防丢检查，新增 RSI v4.2 四类高频幻觉静态拦截（[scripts/verify_pack_v4.py](scripts/verify_pack_v4.py)）；
    - 通过两段式上下文路由器（[scripts/resolve_context.py](scripts/resolve_context.py)）将“按需查完整索引”与“锚点 `path:line` 自动 1 跳源码展开 + AST 定义”结合，消除纯闭卷摘要引发的一跳辅助函数误判。
-3. **无答案理解自验证 + L6 双轨双版本改码回放层**（升级自 [L6 调研记录](../docs/agent-project-understanding-l6/README.md)）
-   - **理解自验证（`verify-understanding`）**：无需人工预写标准答案，每条核心业务规则通过**「未修改原仓必绿（证真，防幻觉）+ 源码锚点单点变异必红（证深，防空壳断言）」**双重执行核验；
-   - **改码双版回放（`verify-patch`）**：在 `$TMPDIR` 两个全新隔离副本（`parent` vs `candidate`）上仅接受生产变更，同步回放目标修复（`F -> P`）、**Track A 改前实现无关盲契约 + Track B 改后补丁感知差异测试**（`P -> P`）及架构与跨仓 `N / N-1` 向后兼容门禁（[scripts/verify_cross_repo_v4.py](scripts/verify_cross_repo_v4.py)）。
+3. **独立分母下的理解核验 + L6 双轨双版本改码回放层**（升级自 [L6 调研记录](../docs/agent-project-understanding-l6/README.md)）
+   - **理解核验（`verify-understanding`）** 使用外部封存分母逐条查缺失、冲突与版本。核验四栏预测后，要求指定测试原版通过、单点变异因预登记断言失败。未决或缺证不能报告完成。
+   - **改码回放（`verify-patch`）** 依次封存独立目标、改前预测与 A、首稿、独立 B 和终稿。两稿均与父版配对执行，分别核对目标失败归因和两轨确认保持项。测试与生产变更分交。仅独立核实的 SPEC_CONFIRMED 可自动保持。
 
 ---
 
@@ -43,8 +43,10 @@ unified-onboarding-l6/
 ├── tests/
 │   └── test_unified_suite.py          # 核心组件自动化单测套件（pytest）
 └── receipts/
-    ├── verification-report.md         # 本次端到端真实工程实测完整报告
-    └── summary.json                   # 全量实测退出码、耗时、裁决矩阵与源仓零污染指纹
+    ├── p0-static.json                 # 静态锚点、分片与路由身份复算
+    ├── p0-unresolved.json             # 按调用点记录的未解析归属
+    ├── verification-report.md         # 历史实测归档
+    └── summary.json                   # 历史工具结果，不能作为当前放行依据
 ```
 
 ---
@@ -55,14 +57,14 @@ unified-onboarding-l6/
 
 ```bash
 # Step 1: 导出零密钥、防覆盖隔离快照
-python3 scripts/snapshot_quarantine.py --repo /path/to/new_repo --dest /tmp/new_repo_snap
+python3 scripts/snapshot_quarantine.py --blind-eval --repo "$SRC" --commit "$FULL_SHA" --dest "$SNAP"
 
 # Step 2: 抽取表面分母、模块依赖环（Tarjan SCC）、测试映射与显性真值摘要
-python3 scripts/extract_v4.py /tmp/new_repo_snap ./packs/new_repo --write-digest-md
+python3 scripts/extract_v4.py "$SNAP" "$PACK" --write-digest-md
 
 # Step 3: 按 references/wave2-four-column-protocol.md 补充四栏核心文档后重建索引并过严苛门禁
-python3 scripts/extract_v4.py /tmp/new_repo_snap ./packs/new_repo --index-only
-python3 scripts/verify_pack_v4.py ./packs/new_repo /tmp/new_repo_snap --check-single-read-index --check-doc-consistency --strict-v4
+python3 scripts/extract_v4.py "$SNAP" "$PACK" --index-only
+python3 scripts/verify_pack_v4.py "$PACK" "$SNAP" --check-single-read-index --check-doc-consistency --strict-v4
 
 ```
 

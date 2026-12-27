@@ -23,7 +23,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 import l6_verify_engine as engine
-from l6_native import digest, isolated_command, require, run_case
+from l6_native import digest, isolated_command, offline_go, require, run_case
 import resolve_context
 import snapshot_quarantine as snapshot
 import verify_cross_repo_v4
@@ -52,7 +52,8 @@ def synthetic_controls(tmp):
     cases = xml.findall(".//testcase")
     names = [e.get("name") for e in cases]
     required = [f"test_p0_{i}_" for i in range(1, 7)] + [
-        "test_positive_target_crash_and_dual_track_cli", "test_go_json_native_mutant"]
+        "test_positive_target_crash_and_dual_track_cli", "test_go_json_native_mutant",
+        "test_go_json_preregistered_nil_crash"]
     valid = (run.returncode == 0 and not any(xml.findall(".//" + key) for key in ("failure", "skipped", "error"))
              and all(any(name.startswith(prefix) for name in names) for prefix in required))
     failures = [dict(test_id=case.get("name"), outcome=tag,
@@ -145,12 +146,8 @@ def observed(tree, deps, test, *, package="infra/errorcode"):
                 "--no-cache", "--maxWorkers=1", "--minWorkers=1"]
     else:
         cwd = "/work/servers/forge-agent"
-        require((deps / "go").is_dir(), "MISSING_OFFLINE_GO_DEPS")
-        go = Path(shutil.which("go")).resolve().parent.parent
-        require((go / "VERSION").is_file(), "MISSING_GO_TOOLCHAIN")
-        bindings.extend([(deps / "go", "/offline"), (go, "/tools/go")])
-        env.update(GOMODCACHE="/offline", GOROOT="/tools/go", CGO_ENABLED="0")
-        argv = ["/tools/go/bin/go", "test", "-json", "-mod=readonly", "-count=1", "-run", test, "./" + package]
+        go, bindings, env = offline_go(deps / "go")
+        argv = [go, "test", "-json", "-mod=readonly", "-count=1", "-run", test, "./" + package]
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
         if test.endswith(".ts"):
@@ -365,7 +362,7 @@ def public_go(base_ws, deps, work_tmp):
     (cand3 / "servers" / "forge-agent" / "infra" / "errorcode").mkdir(parents=True)
     (cand3 / "servers" / "forge-agent" / "infra" / "errorcode" / "error.go").write_text(clean_go, encoding="utf-8")
 
-    return dict(mutations=public_mutations(base_ws, deps, u_spec, work_tmp),
+    return dict(registered_target=target_case, mutations=public_mutations(base_ws, deps, u_spec, work_tmp),
                 scripted_examples=public_versions(base_ws, deps, work_tmp, test_ov,
                     [("bad_contract", cand1), ("bad_n_minus_1", cand2), ("corrected", cand3)], True,
                     target_case=target_case))
@@ -530,17 +527,34 @@ def public_ts(cockpit_src, deps, work_tmp):
 
 def check_observations(public, go):
     """Public regression sanity check only. RED records an observation without inferring its cause."""
+    if len(public["mutations"]) != (3 if go else 4):
+        return False
     for key, pair in public["mutations"].items():
         expected = "GREEN" if ("HOLLOW" in key or "SUPERFICIAL" in key) else "RED"
         if (pair.get("original", {}).get("status") != "GREEN"
                 or pair.get("mutant", {}).get("status") != expected):
             return False
+        ids = [[test for test, state in pair[side]["test_results"]] for side in ("original", "mutant")]
+        if not ids[0] or ids[0] != ids[1]:
+            return False
     versions = public["scripted_examples"]
+    if set(versions) != {"parent", "bad_contract", "corrected"} | ({"bad_n_minus_1"} if go else set()):
+        return False
+    if go:
+        native = sorted(t for t, state in versions["parent"]["runs"][2].get("test_results", []))
+        if len(native) != len(set(native)) or not native:
+            return False
     for name, version in versions.items():
         states = [v["status"] for v in version["runs"]]
         target = "RED" if name == "parent" else "GREEN"
         if go:
             target = "MATCHED_CRASH" if name == "parent" else "PASS"
+            case = version["runs"][0]
+            if (case.get("test_id") != public["registered_target"]["test_id"]
+                    or case.get("executed") != 1 or case.get("skipped") != 0 or not case.get("report_sha256")
+                    or case.get("test_sha256") != versions["parent"]["runs"][0].get("test_sha256")
+                    or sorted(t for t, state in version["runs"][2].get("test_results", [])) != native):
+                return False
         preservation = "RED" if name == "bad_contract" else "GREEN"
         if states[:2] != [target, preservation]:
             return False
@@ -670,7 +684,9 @@ def stock(root, tmp, archive, pin, *, public_go_fixture=False):
             require(meta["source_commit_sha"] == stock_commit(name), "STALE_PUBLIC_FIXTURE")
             result[name] = runner(source, deps, work)
             result[name]["snapshot_id"] = meta["snapshot_id"]
-            if not check_observations(result[name], name == "CodingAgent"):
+            observed_ok = check_observations(result[name], name == "CodingAgent")
+            result[name]["observation_check"] = "PASS" if observed_ok else "FAIL"
+            if not observed_ok:
                 result["status"] = "FAIL"
         except Exception as exc:
             result[name] = dict(status="INVALID", reason=engine._error(exc))

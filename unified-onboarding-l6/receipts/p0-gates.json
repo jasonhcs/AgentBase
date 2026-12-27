@@ -1,0 +1,82 @@
+{
+  "scope": "Public static checks only",
+  "packs": {
+    "Web": {
+      "commit_sha": "7abe640f4d9bddef81de1808ae5869f8c291b869",
+      "md_files": 13,
+      "checked_lines": 488,
+      "integrity": {
+        "strict_v4_requested": true,
+        "require_resolved": false,
+        "exit_code": 0,
+        "error_list": [],
+        "coverage_status": "BLOCKED",
+        "unresolved_count": 56
+      },
+      "closure": {
+        "strict_v4_requested": true,
+        "require_resolved": true,
+        "exit_code": 1,
+        "error_list": [
+          "UNRESOLVED_SURFACE: static closure unavailable"
+        ],
+        "coverage_status": "BLOCKED",
+        "unresolved_count": 56
+      }
+    },
+    "CodingAgent": {
+      "commit_sha": "d79cbda3463a8ce45f1b6abf9ec5444c51e2e782",
+      "md_files": 14,
+      "checked_lines": 439,
+      "integrity": {
+        "strict_v4_requested": true,
+        "require_resolved": false,
+        "exit_code": 0,
+        "error_list": [],
+        "coverage_status": "BLOCKED",
+        "unresolved_count": 25
+      },
+      "closure": {
+        "strict_v4_requested": true,
+        "require_resolved": true,
+        "exit_code": 1,
+        "error_list": [
+          "UNRESOLVED_SURFACE: static closure unavailable"
+        ],
+        "coverage_status": "BLOCKED",
+        "unresolved_count": 25
+      }
+    },
+    "cockpit": {
+      "commit_sha": "3eb88c8321969dae9bf30213801b8a3080f6995b",
+      "md_files": 3,
+      "checked_lines": 10,
+      "integrity": {
+        "strict_v4_requested": true,
+        "require_resolved": false,
+        "exit_code": 0,
+        "error_list": [],
+        "coverage_status": "STATIC_ONLY",
+        "unresolved_count": 0
+      },
+      "closure": {
+        "strict_v4_requested": true,
+        "require_resolved": true,
+        "exit_code": 0,
+        "error_list": [],
+        "coverage_status": "STATIC_ONLY",
+        "unresolved_count": 0
+      }
+    }
+  },
+  "cross_repo": {
+    "verifier": "verify_cross_repo_v4",
+    "exit_code": 0,
+    "failures_count": 0,
+    "warnings_count": 1,
+    "failures": [],
+    "warnings": [
+      "REDIS_TTL_MISMATCH: run:cancel:<runID> is 24h in Web vs 5m in CodingAgent"
+    ]
+  }
+}

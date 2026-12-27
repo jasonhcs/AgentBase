@@ -700,6 +700,7 @@ def test_p0_4_observations_are_not_preservation_rules(tmp_path, authority, inten
     ("prediction", "stage", "final"), ("prediction", "version", "stale"),
     ("prediction", "change", None), ("prediction", "authority_basis", None),
     ("prediction", "uncovered_test_gap", None), ("prediction", "behavior_authority", None),
+    ("prediction", "behavior_authority", "OBSERVED_LEGACY_PENDING_CONFIRM"),
     ("target", "uncovered_test_gap", None), ("target", "behavior_authority", "SPEC_CONFIRMED"),
     ("track_a", "behavior_authority", "OBSERVED_LEGACY_PENDING_CONFIRM"),
     ("track_b", "behavior_authority", "KNOWN_DEFECT"), ("track_b", "unresolved", ["intent"]),
@@ -715,6 +716,8 @@ def test_p0_5_unfit_sealed_records_cannot_start_replay(tmp_path, role, field, va
     result = l6_verify_engine.verify_patch_dual_version(**_bundle(tmp_path, modify=change))
     assert not result["promoted"] and result["first_draft"]["status"] == "NOT_RUN"
     assert "seals" in result and "final_record" not in result
+    if value == "OBSERVED_LEGACY_PENDING_CONFIRM":
+        assert result["verdict"] == "UNVERIFIED"
 
 
 def test_go_json_preregistered_nil_crash(tmp_path):

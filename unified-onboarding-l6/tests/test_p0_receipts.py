@@ -85,11 +85,22 @@ def test_public_aggregates_only():
 
 def test_pinned_ledgers_and_reverse_candidates():
     receipt = read(ROOT / "receipts/p0-static.json")
+    gates = read(ROOT / "receipts/p0-gates.json")
     assert len(receipt["docs"]) == 31
     for doc, info in receipt["docs"].items():
         assert info["numbered"] and info["doc_sha256"] == sha((ROOT / doc).read_bytes())
     for name, pin in receipt["packs"].items():
         summary, rows = inventory(name)
+        gate = gates["packs"][name]
+        assert gate["commit_sha"] == pin["commit_sha"] == summary["commit_sha"]
+        for key in ("integrity", "closure"):
+            result = gate[key]
+            assert result["strict_v4_requested"] and result["require_resolved"] == (key == "closure")
+            assert result["coverage_status"] == summary["coverage_status"]
+            assert result["unresolved_count"] == summary["unresolved_count"]
+            blocked = key == "closure" and summary["coverage_status"] == "BLOCKED"
+            assert result["exit_code"] == int(blocked)
+            assert result["error_list"] == (["UNRESOLVED_SURFACE: static closure unavailable"] if blocked else [])
         assert pin["manifest_sha256"] == summary["ledger"]["sha256"]
         assert not any(key.startswith("node:") for key in rows["redis_keys"])
         assert "IF" not in rows["tables"]

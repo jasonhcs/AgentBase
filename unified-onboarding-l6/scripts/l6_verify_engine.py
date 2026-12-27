@@ -393,7 +393,12 @@ def verify_patch_dual_version(repo_dir, *, prediction_manifest, track_a_dir, tra
         rep["promoted"] = rep["final"]["passed"]
         rep["verdict"] = "TOOL_PASS" if rep["promoted"] else "VETO_" + rep["final"]["failures"][0]
     except Exception as exc:
-        rep.update(verdict="VETO_" + _error(exc), reason=_error(exc))
+        reason = _error(exc)
+        if reason in {"UNRESOLVED_AUTHORITY", "UNCONFIRMED_PRESERVATION"}:
+            # An unconfirmed observation cannot decide the fate of a patch.
+            rep.update(verdict="UNVERIFIED", reason=reason)
+        else:
+            rep.update(verdict="VETO_" + reason, reason=reason)
     return rep
 
 
