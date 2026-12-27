@@ -213,9 +213,176 @@ def _collision_reason(parts):
     return "context_required"
 
 
+# Only count references in code, never in comments, log messages or examples.
+# Leave opaque slots for literal imports. Do not evaluate the source or load dependencies.
+_LITERAL = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`""", re.S)
+
+
+def _source_tokens(source):
+    literals = {}
+
+    def mask(match):
+        token = match[0]
+        if token.startswith("/"):
+            return " "
+        key = f"@{len(literals)}@"
+        literals[key] = token[1:-1]
+        return key
+
+    return _LITERAL.sub(mask, source), literals
+
+
+def _bodies(text, header):
+    """Bound evidence to one function body or test call in the masked source."""
+    for start in re.finditer(header, text, re.M):
+        opening = start[0][-1]
+        closing = {"(": ")", "{": "}"}[opening]
+        depth = 1
+        for i in range(start.end(), len(text)):
+            depth += (text[i] == opening) - (text[i] == closing)
+            if depth == 0:
+                yield text[start.end():i]
+                break
+
+
+def _go_links(root, module, files, targets):
+    """Connect Go declarations to package consumers or a native, asserting test."""
+    match = re.search(r"(?m)^module\s+([^\s]+)", (root / module).read_text())
+    if not match:
+        return {}
+    base = match[1].strip('"')
+    deps = {p.parent: (Path(base) / p.parent.relative_to(module.parent)).as_posix() for p in targets}
+    sources, tests, consumers = {}, {}, {dep: [] for dep in deps.values()}
+    for p in files:
+        test = p.name.endswith("_test.go")
+        if test and p.parent not in deps:
+            continue
+        raw = (root / p).read_text(encoding="utf-8")
+        if p.parent not in deps and base not in raw:
+            continue
+        text, literals = _source_tokens(raw)
+        package = re.match(r"\s*package\s+(\w+)\b", text)
+        if not package:
+            continue
+        pkg = package[1]
+        imports = {}
+        for block in re.findall(r"(?m)^import\s+(\([^)]*\)|[^\n]+)", text):
+            for alias, key in re.findall(r"(?:(\w+)\s+)?(@\d+@)", block):
+                imports[literals.get(key)] = alias
+        if test:
+            if "testing" not in imports:
+                continue
+            calls = set()
+            unrelated = {alias or dep.rsplit("/", 1)[-1] for dep, alias in imports.items()
+                         if dep and dep != deps[p.parent]}
+            for case in _bodies(text, r"^func Test[A-Z_]\w*\(t \*testing\.T\)\s*\{"):
+                if re.search(r"\bt\.(?:Fatalf?|Errorf?)\(", case) or any(
+                        f"github.com/stretchr/testify/{a}" in imports and
+                        re.search(rf"\b{a}\.\w+\(t,", case) for a in ("require", "assert")):
+                    calls.update(name for obj, name in re.findall(r"\b(?:(\w+)\.)?(\w+)\s*[({]", case)
+                                 if obj not in unrelated)
+            if calls:
+                tests.setdefault((p.parent, pkg.removesuffix("_test")), []).append((p, calls))
+            continue
+        for dep, alias in imports.items():
+            if dep in consumers:
+                consumers[dep].append((alias, text))
+        if p.parent in deps and re.search(r"(?m)^func (?:\([^)]*\) )?\w+\(", text):
+            names = set(re.findall(r"(?m)^(?:func|type)\s+(\w+)", text)) - {"init", "main", "_"}
+            methods = re.findall(r"(?m)^func\s+\(\w+\s+\*?(\w+)\)\s+(\w+)\(", text)
+            refs = set(re.findall(r"(?<!\.)\b(\w+)\s*[({]", text))
+            sources[p] = (pkg, names, methods, refs)
+
+    proof = {}
+    for p, (pkg, names, methods, _) in sources.items():
+        symbols = names | {m for _, m in methods}
+        for test, refs in tests.get((p.parent, pkg), ()):
+            if refs & symbols:
+                proof[test] = "go_native_test"
+                proof[p] = "go_tested_declaration"
+        if p not in targets:
+            continue
+        for other, (owner, declarations, _, refs) in sources.items():
+            if p != other and p.parent == other.parent and pkg == owner and (
+                    names & refs or any(t in declarations for t, _ in methods)):
+                proof[p] = "go_package_reference"
+                break
+        for alias, text in consumers[deps[p.parent]]:
+            if {n for n in names if n[0].isupper()}.intersection(
+                    re.findall(rf"\b{re.escape(alias or pkg)}\.(\w+)\s*[({{]", text)):
+                proof[p] = "go_import_reference"
+                break
+    return proof
+
+
+def _ts_links(root, module, files, targets):
+    """Match named imports, actual calls and exported functions inside one package."""
+    package = json.loads((root / module).read_bytes())
+    if not isinstance(package, dict) or not package.get("name"):
+        return {}
+    sources, links = {}, []
+    for p in files:
+        text, literals = _source_tokens((root / p).read_text(encoding="utf-8"))
+        imports = {literals.get(k): names.strip() for names, k in
+                   re.findall(r"(?m)^import\s+(\w+|\{[^}]*\})\s+from\s+(@\d+@)", text)}
+        if p.name.endswith((".test.ts", ".spec.ts")):
+            if imports.get("node:assert/strict") != "assert":
+                continue
+            runners = re.findall(r"\b(?:it|test)\b", imports.get("node:test", ""))
+            text = "\n".join(case for fn in runners for case in _bodies(text, rf"(?<!\.)\b{fn}\(")
+                             if re.search(r"\bassert\.\w+\(", case))
+            role = "ts_native_test"
+        else:
+            sources[p] = set(re.findall(r"(?m)^export (?:async )?function (\w+)\(", text))
+            main = next(_bodies(text, r"^(?:async )?function main\(\)[^{;\n]*\{"), None)
+            role = "ts_import_reference"
+            if main and re.search(r"(?m)^main\(\)", text):
+                role, text = "ts_entry_point", main
+        called = set(re.findall(r"(?<!\.)\b(\w+)\(", text))
+        for dep, names in imports.items():
+            if not dep or not dep.startswith(("./", "../")) or not names.startswith("{"):
+                continue
+            rel = Path(os.path.normpath(p.parent / dep))
+            target = rel.with_suffix(".ts") if rel.suffix == ".js" else rel
+            if target not in targets and p not in targets:
+                continue
+            links.append((p, role, target, called.intersection(n.strip() for n in names[1:-1].split(","))))
+    proof = {}
+    for p, role, target, called in links:
+        if p != target and called.intersection(sources.get(target, ())):
+            if role != "ts_native_test":
+                proof[target] = "ts_import_reference"
+            if role != "ts_import_reference":
+                proof[p] = role
+    return proof
+
+
+def _linked_sources(root, inventory, collisions):
+    """Find witnesses only in retained files under the same pinned module boundary."""
+    proofs = {}
+    for suffix, marker, inspect in ((".go", "go.mod", _go_links), (".ts", "package.json", _ts_links)):
+        targets = {Path(p) for p in collisions if p.endswith(suffix)}
+        if not targets:
+            continue
+        modules = {}
+        for p in (Path(p) for p in inventory if p.endswith(suffix)):
+            owner = next((d / marker for d in p.parents if (d / marker).as_posix() in inventory), None)
+            if owner:
+                modules.setdefault(owner, set()).add(p)
+        for module, files in modules.items():
+            if files & targets:
+                try:
+                    proofs.update(inspect(root, module, sorted(files), files & targets))
+                except (UnicodeError, json.JSONDecodeError):
+                    continue
+    return proofs
+
+
 def _product_context(root: Path, inventory, pinned: bool) -> dict:
     """Confirm collisions from retained, same-version neighbours without executing imports."""
     preserved, unresolved = {}, []
+    collisions = [p for p in inventory if blind_exclusion(p) == "context_required"]
+    linked = _linked_sources(root, inventory, collisions) if pinned else {}
     parsed = {}
 
     def syntax(path):
@@ -275,6 +442,13 @@ def _product_context(root: Path, inventory, pinned: bool) -> dict:
                 return "application_registration"
         if path.stem.lower() in {"answers", "answer", "solution", "solutions"}:
             return None
+        if suffix in {".go", ".ts"}:
+            if parents & {"answers", "solutions", "testdata", "fixtures"}:
+                return None
+            if re.search(r"(?:^|[._ -])(?:answers?|solutions?)(?:$|[._ -])", path.stem, re.I):
+                if linked.get(path) not in {"go_import_reference", "ts_import_reference"}:
+                    return None
+            return linked.get(path)
         if suffix in TEMPLATE_SUFFIXES and parents.intersection({"templates", "views", "layouts"}):
             text = (root / path).read_text(errors="replace")
             if re.search(r"{{.+?}}|{%.*?%}|<[a-zA-Z][^>]*>", text, re.S):
@@ -284,9 +458,7 @@ def _product_context(root: Path, inventory, pinned: bool) -> dict:
             return "package_asset"
         return None
 
-    for rel in inventory:
-        if blind_exclusion(rel) != "context_required":
-            continue
+    for rel in collisions:
         proof = evidence(Path(rel))
         if proof:
             preserved[_digest(rel.encode())] = proof
