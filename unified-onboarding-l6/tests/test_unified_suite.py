@@ -177,7 +177,17 @@ def test_cross_repo_n_minus_1_breaking_vs_additive(tmp_path: Path) -> None:
 PARENT = 'def amount(x):\n    if x > 9:\n        raise OverflowError("limit")\n    return x\n'
 FINAL = PARENT.replace('raise OverflowError("limit")', 'return 0')
 FIRST = FINAL.replace("x > 9", "x >= 9")
-AUTHORITY = {"behavior_authority": "SPEC_CONFIRMED", "uncovered_gap": "upper boundary"}
+AUTHORITY = {"behavior_authority": "SPEC_CONFIRMED",
+             "authority_basis": {"source": "fixture", "scope": "boundary", "version": "1"}}
+
+
+def _prediction(sid, key, source, x=9, expected="return input"):
+    return dict(AUTHORITY, stage="prediction", business_id=key, version=sid,
+                baseline={"input": x}, change={"input": x + 1},
+                prediction={"baseline": expected, "changed": "cross upper bound"},
+                forbidden=["change unaffected inputs"], source=source, assertions=[],
+                uncovered_test_gap="NO_ASSERTION: no existing test covers the boundary",
+                counterexample="increase the input by one", unresolved=[])
 
 
 def _source(tmp):
@@ -191,7 +201,7 @@ def _source(tmp):
 
 
 def _rule(rule_id="H10"):
-    return dict(AUTHORITY, id=rule_id, claim="value at the limit is unchanged",
+    return dict(id=rule_id, claim="value at the limit is unchanged",
                 anchor_file="amount.py", anchor_line=4, mutant_old="return x", mutant_new="return x - 1",
                 test_file_rel="test_bound.py",
                 test_file_content="from amount import amount\ndef test_edge():\n    got = amount(9)\n    assert got == 9\n",
@@ -199,14 +209,24 @@ def _rule(rule_id="H10"):
                           failure=dict(kind="assertion", message="assert 8 == 9")))
 
 
-def _understand(tmp, rules, submitted=None):
+def _understand(tmp, rules, submitted=None, modify=None):
     _, snapshot, sid = _source(tmp)
     denom = tmp / "denominator.json"
-    registered = [{k: v for k, v in r.items() if k not in ("test_file_rel", "test_file_content")} for r in rules]
+    def enrich(rule):
+        entry = rule.copy()
+        record = _prediction(sid, entry["id"], f"{entry['anchor_file']}:{entry['anchor_line']}")
+        record["behavior_authority"] = entry.pop("behavior_authority", "SPEC_CONFIRMED")
+        return dict(entry, record=record)
+
+    registered = [dict(AUTHORITY, **{k: v for k, v in r.items() if k not in ("test_file_rel", "test_file_content")})
+                  for r in rules]
+    items = [enrich(r) for r in (rules if submitted is None else submitted)]
+    if modify:
+        modify(items[0]["record"])
     denom.write_text(json.dumps(dict(snapshot_id=sid, rules=registered)))
     denom.chmod(0o600)
     return l6_verify_engine.verify_understanding(
-        snapshot, dict(snapshot_id=sid, rules=rules if submitted is None else submitted),
+        snapshot, dict(snapshot_id=sid, rules=items),
         denominator_file=denom, denominator_sha256=digest(denom.read_bytes()), timeout_sec=40)
 
 
@@ -305,7 +325,8 @@ def _diff(source):
                                         fromfile="a/amount.py", tofile="b/amount.py"))
 
 
-def _bundle(tmp, *, crash_changes=None, mix=False, first_source=FIRST, final=FINAL, crash=True, old_b=False):
+def _bundle(tmp, *, crash_changes=None, mix=False, first_source=FIRST, final=FINAL, crash=True, old_b=False,
+            modify=None):
     repo, snap, sid = _source(tmp)
     events = []
 
@@ -327,7 +348,13 @@ def _bundle(tmp, *, crash_changes=None, mix=False, first_source=FIRST, final=FIN
         events.append(freeze(role, target))
         return target
 
-    common = dict(AUTHORITY, snapshot_id=sid, id="bounds")
+    def record(role, x, want):
+        item = _prediction(sid, "bounds", "amount.py:3" if x > 9 else "amount.py:4", x, str(want))
+        if role in ("prediction", "target"):
+            item["behavior_authority"] = "KNOWN_DEFECT"
+        if modify:
+            modify(role, item)
+        return item
     failure = dict(kind="crash", exception="OverflowError", message="limit", path="amount.py",
                    line=3, function="amount", inputs={"x": 10})
     failure.update(crash_changes or {})
@@ -337,7 +364,7 @@ def _bundle(tmp, *, crash_changes=None, mix=False, first_source=FIRST, final=FIN
     def suite(role, uid, x, want):
         name = f"test_{role}.py"
         case = dict(test_id=f"{name}::test_bound", assertion_line=4)
-        info = dict(common, role=role, cases=[case])
+        info = dict(record=record(role, x, want), role=role, cases=[case])
         if role == "target":
             info["production_paths"] = ["amount.py"]
             case["failure"] = failure
@@ -345,9 +372,7 @@ def _bundle(tmp, *, crash_changes=None, mix=False, first_source=FIRST, final=FIN
             f"from amount import amount\ndef test_bound():\n    got = amount({x})\n    assert got == {want}\n")})
 
     target = suite("target", 60001, 10 if crash else 7, 0)
-    pred = dict(common, stage="prediction", baseline="raises above limit", single_change="return zero",
-                prediction="zero above limit", forbidden_result="changing lower range",
-                source_anchor="amount.py:3", assertion_anchor="test_native.py:2")
+    pred = record("prediction", 10 if crash else 7, 0)
     prediction = seal("prediction", 60002, {"manifest.json": json.dumps(pred)}, "manifest.json")
     a = suite("track_a", 60003, 9, 9)
     first = seal("first_draft", 60002, {"amount.py": first_source})
@@ -433,6 +458,11 @@ def test_positive_target_crash_and_dual_track_cli(tmp_path):
     assert rep["first_draft"]["failures"] == ["CONTRACT_REGRESSION"]
     assert rep["first_draft"]["receipt_sha256"] != rep["final"]["receipt_sha256"]
     assert rep["final"]["prediction_sha256"] == digest(kwargs["prediction_manifest"].read_bytes())
+    from check_records import validate_record
+    from l6_custody import canonical
+    checked = validate_record(rep["final_record"], stage="final", prediction_sha256=rep["record_prediction_sha256"])
+    assert not checked["preserve_eligible"]
+    assert rep["final_record"]["receipt"]["sha256"] == digest(canonical(rep["final"]["matrix"]))
     assert rep["final"]["passed"] and rep["final"]["touched_production_files"] == ["amount.py"]
     for stage in ("first_draft", "final"):
         matrix = rep[stage]["matrix"]
@@ -466,13 +496,16 @@ def test_go_json_native_mutant_and_compile_failure(tmp_path):
     sid = snapshot_quarantine.create_quarantined_snapshot(repo, tmp_path / "base", blind_eval=True)["snapshot_id"]
     test = ('package unit\nimport "testing"\nfunc TestCount(t *testing.T) {\n'
             ' if got := N(); got != 2 {\n  t.Fatalf("got %d want 2", got)\n }\n}\n')
-    item = dict(AUTHORITY, id="count", claim="N returns two", anchor_file="n.go", anchor_line=2,
+    record = _prediction(sid, "count", "n.go:2")
+    record.update(baseline={"result": 2}, change={"result": 1}, counterexample="change constant",
+                  prediction={"baseline": "two", "changed": "one"})
+    item = dict(record=record, id="count", claim="N returns two", anchor_file="n.go", anchor_line=2,
                 mutant_old="return 2", mutant_new="return 1", test_file_rel="n_test.go", test_file_content=test,
                 case=dict(test_id="n_test.go::TestCount", assertion_line=5,
                           failure=dict(kind="assertion", message="got 1 want 2")))
     denom = tmp_path / "go-denom.json"
-    denom.write_text(json.dumps(dict(snapshot_id=sid, rules=[{k: v for k, v in item.items()
-                                                            if k != "test_file_content"}])))
+    denom.write_text(json.dumps(dict(snapshot_id=sid, rules=[dict(AUTHORITY, **{
+        k: v for k, v in item.items() if k not in ("test_file_content", "record")})])))
     denom.chmod(0o600)
     result = l6_verify_engine.verify_understanding(
         repo, dict(snapshot_id=sid, rules=[item]), denominator_file=denom,
@@ -562,23 +595,28 @@ def test_p0_5_untrusted_combined_api_removed():
 
 def test_p0_6_stock_entry_uses_strict_on_all_three(tmp_path, monkeypatch):
     import run_live_verification as live
+    from test_blind_snapshot import commit_source
 
     roots, work = tmp_path / "repos", tmp_path / "out"
     work.mkdir()
     seen = []
+    pins = {}
 
     def checker(argv):
         assert "--strict-v4" in argv and "--check-doc-consistency" in argv
         seen.append(Path(argv[0]).name)
         assert snapshot_quarantine.verify_blind_snapshot(Path(argv[1]))
         Path(argv[argv.index("--json-out") + 1]).write_text(json.dumps(
-            {"commit_sha": "NO_GIT_WORKTREE", "error_list": []}))
+            {"commit_sha": pins[seen[-1]], "error_list": [], "exit_code": 0,
+             "coverage_status": "STATIC_ONLY", "unresolved_count": 0}))
         return 0
 
     for name in ("CodingAgent", "Web", "cockpit"):
         repo = roots / name
         repo.mkdir(parents=True)
         (repo / "app.py").write_text("pass")
+        pins[name] = commit_source(repo)
+    monkeypatch.setattr(live, "stock_commit", pins.__getitem__)
     monkeypatch.setattr(live.verify_pack_v4, "main", checker)
     def cross(argv):
         assert "--strict-v4" in argv
@@ -589,8 +627,7 @@ def test_p0_6_stock_entry_uses_strict_on_all_three(tmp_path, monkeypatch):
         return 0
 
     monkeypatch.setattr(live.verify_cross_repo_v4, "main", cross)
-    monkeypatch.setattr(live.resolve_context, "resolve_two_stage_context",
-                        lambda *args: {"stage1_pack_reads_count": 0, "stage2_live_source_hops_count": 0})
+    monkeypatch.setattr(live, "resolution", lambda trees: {k: {"status": "PASS"} for k in trees})
     rep = live.stock(roots, work, None, None)
     assert set(seen) == {"CodingAgent", "Web", "cockpit"}
     assert rep["cross_repo"]["status"] == "PASS"
@@ -628,3 +665,53 @@ def test_p0_6_verified_context_is_reusable_without_admitting_new_collisions(tmp_
     with pytest.raises(ValueError, match="OUTSIDE_PRODUCTION_SCOPE"):
         l6_verify_engine._candidate(parent, tmp_path / "other", {"answers.py": b"pass"},
                                     False, {"answers.py"})
+
+
+@pytest.mark.parametrize("field", ["business_id", "version", "source", "stage", "prediction", "change",
+                                  "authority_basis", "uncovered_test_gap", "behavior_authority", "unresolved"])
+def test_p0_4_engine_requires_prediction_fields(tmp_path, field):
+    result = _understand(tmp_path, [_rule()], modify=lambda r: r.pop(field))
+    assert not result["all_verified"] and result["results"][0]["verdict"] == "INVALID_RULE"
+
+
+@pytest.mark.parametrize("record_change", [
+    {"stage": "final"}, {"version": "old"}, {"behavior_authority": "legacy"},
+    {"source": "amount.py:1"}, {"uncovered_gap": "conflicting alias"},
+    {"receipt": {}}, {"authority_basis": {"source": "other", "version": "1", "scope": "boundary"}},
+])
+def test_p0_4_conflicting_record(tmp_path, record_change):
+    result = _understand(tmp_path, [_rule()], modify=lambda r: r.update(record_change))
+    assert not result["all_verified"] and result["results"][0]["verdict"] == "INVALID_RULE"
+
+
+@pytest.mark.parametrize("authority,intent,done", [
+    ("KNOWN_DEFECT", [], True), ("SPEC_CONFIRMED", ["scope"], False),
+    ("OBSERVED_LEGACY_PENDING_CONFIRM", [], False)])
+def test_p0_4_observations_are_not_preservation_rules(tmp_path, authority, intent, done):
+    result = _understand(tmp_path, [dict(_rule(), behavior_authority=authority)],
+                         modify=lambda r: r.update(unresolved=intent))
+    rule = result["results"][0]
+    assert rule["verdict"] == "VERIFIED" and not rule["preservation_eligible"]
+    assert result["all_verified"] == done
+    assert rule["final_record"]["receipt"]["test_ids"] == ["test_bound.py::test_edge"]
+
+
+@pytest.mark.parametrize("role,field,value", [
+    ("prediction", "stage", "final"), ("prediction", "version", "stale"),
+    ("prediction", "change", None), ("prediction", "authority_basis", None),
+    ("prediction", "uncovered_test_gap", None), ("prediction", "behavior_authority", None),
+    ("target", "uncovered_test_gap", None), ("target", "behavior_authority", "SPEC_CONFIRMED"),
+    ("track_a", "behavior_authority", "OBSERVED_LEGACY_PENDING_CONFIRM"),
+    ("track_b", "behavior_authority", "KNOWN_DEFECT"), ("track_b", "unresolved", ["intent"]),
+    ("track_b", "stage", None), ("track_a", "uncovered_test_gap", None),
+])
+def test_p0_5_unfit_sealed_records_cannot_start_replay(tmp_path, role, field, value):
+    def change(name, item):
+        if name == role:
+            if value is None:
+                item.pop(field)
+            else:
+                item[field] = value
+    result = l6_verify_engine.verify_patch_dual_version(**_bundle(tmp_path, modify=change))
+    assert not result["promoted"] and result["first_draft"]["status"] == "NOT_RUN"
+    assert "seals" in result and "final_record" not in result

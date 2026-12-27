@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 
+from check_records import validate_record
 from l6_custody import canonical, collect, pinned_json
 from l6_native import digest, relative, require, run_case
 from snapshot_quarantine import (
@@ -125,14 +126,29 @@ def _parent(repo, dest, commit, manifest, label):
     return snap
 
 
-def _contract(record):
-    authority = record["behavior_authority"]
-    require(authority in ("SPEC_CONFIRMED", "KNOWN_DEFECT", "OBSERVED_LEGACY_PENDING_CONFIRM"),
-            "INVALID_BEHAVIOR_AUTHORITY")
-    gap = record.get("uncovered_gap", record.get("uncovered_test_gap"))
-    require(isinstance(gap, str) and gap.strip() and gap == record.get("uncovered_test_gap", gap),
-            "MISSING_OR_CONFLICTING_GAP")
-    return authority
+def _contract(record, snapshot_id, parent, *, business_id=None):
+    """The public prediction schema also applies at the evaluator boundary."""
+    checked = validate_record(record, stage="prediction")
+    item = checked["record"]
+    require(item["version"] == snapshot_id and
+            (business_id is None or item["business_id"] == business_id), "STALE_OR_MIXED_RECORD")
+    path, line = item["source"].rsplit(":", 1)
+    _production(path, parent=parent)
+    require(int(line) <= len((parent / path).read_bytes().splitlines()), "INVALID_SOURCE_LINE")
+    for assertion in item["assertions"]:
+        path, line = assertion["anchor"].rsplit(":", 1)
+        require(is_test_path(relative(path)) and
+                int(line) <= len((parent / path).read_bytes().splitlines()), "INVALID_ASSERTION_ANCHOR")
+    return checked
+
+
+def _final_record(checked, evidence, test_ids):
+    """Bind only actual replay evidence. Input declarations cannot supply a receipt."""
+    item, frozen = checked["record"], checked["prediction_sha256"]
+    receipt = dict(business_id=item["business_id"], version=item["version"],
+                   sha256=digest(canonical(evidence)), test_ids=test_ids, prediction_sha256=frozen)
+    final = dict(item, stage="final", prediction_sha256=frozen, receipt=receipt)
+    return validate_record(final, stage="final", prediction_sha256=frozen)["record"]
 
 
 def _run_with_tests(base, files, case, timeout):
@@ -228,21 +244,33 @@ def verify_understanding(repo_dir, spec_data, *, denominator_file=None, denomina
                     continue
                 rule = submitted[key]
                 try:
-                    authority = _contract(rule)
+                    checked = _contract(rule["record"], snap["snapshot_id"], parent, business_id=key)
+                    record = checked["record"]
+                    authority = record["behavior_authority"]
+                    require(record["source"] == f"{rule['anchor_file']}:{rule['anchor_line']}" and
+                            authority == registration["behavior_authority"] and
+                            record["authority_basis"] == registration["authority_basis"], "REGISTRATION_CONFLICT")
+                    require(set(rule) <= {"id", "record", "claim", "anchor_file", "anchor_line",
+                                          "mutant_old", "mutant_new", "case", "test_file_rel",
+                                          "test_file_content"}, "UNEXPECTED_RULE_FIELD")
                     require(rule["claim"].strip() and all(
                         canonical(rule[k]) == canonical(registration[k]) for k in
-                        ("behavior_authority", "claim", "anchor_file", "anchor_line",
+                        ("claim", "anchor_file", "anchor_line",
                          "mutant_old", "mutant_new", "case")), "REGISTRATION_CONFLICT")
                     result.update(_rule(parent, rule, timeout_sec))
                     result["behavior_authority"] = authority
-                    result["preservation_eligible"] = authority == "SPEC_CONFIRMED" and result["verdict"] == "VERIFIED"
+                    result["prediction_sha256"] = checked["prediction_sha256"]
+                    result["preservation_eligible"] = checked["preserve_eligible"] and result["verdict"] == "VERIFIED"
+                    result["intent_resolved"] = not record["unresolved"] and authority != "OBSERVED_LEGACY_PENDING_CONFIRM"
+                    if result["verdict"] == "VERIFIED":
+                        result["final_record"] = _final_record(checked, [result["original_run"], result["mutant_run"]],
+                                                               [rule["case"]["test_id"]])
                 except Exception as exc:
                     result.update(verdict="INVALID_RULE", reason=_error(exc))
         rep["verified_rules"] = sum(r["verdict"] == "VERIFIED" for r in rep["results"])
         rep["unverified_or_rejected_rules"] = len(expected) - rep["verified_rules"]
         rep["all_verified"] = (rep["verified_rules"] == len(expected) and
-                               all(r["behavior_authority"] != "OBSERVED_LEGACY_PENDING_CONFIRM"
-                                   for r in rep["results"]))
+                               all(r["intent_resolved"] for r in rep["results"]))
     except Exception as exc:
         rep["reason"] = _error(exc)
     return rep
@@ -250,26 +278,28 @@ def verify_understanding(repo_dir, spec_data, *, denominator_file=None, denomina
 
 def _bundles(materials, snapshot_id, parent):
     pred = json.loads(next(iter(materials["prediction"].values())))
-    require(len(materials["prediction"]) == 1 and pred["snapshot_id"] == snapshot_id
-            and pred["stage"] == "prediction", "INVALID_PREDICTION")
-    require(_contract(pred) != "OBSERVED_LEGACY_PENDING_CONFIRM", "UNRESOLVED_AUTHORITY")
-    for field in ("id", "baseline", "single_change", "prediction", "forbidden_result",
-                  "source_anchor", "assertion_anchor"):
-        require(isinstance(pred[field], str) and pred[field].strip(), "MISSING_PREDICTION_FIELD")
+    require(len(materials["prediction"]) == 1, "INVALID_PREDICTION")
+    checked = _contract(pred, snapshot_id, parent)
+    pred = checked["record"]
+    require(pred["behavior_authority"] != "OBSERVED_LEGACY_PENDING_CONFIRM" and not pred["unresolved"],
+            "UNRESOLVED_AUTHORITY")
     suites, names, identifiers = {}, set(), set()
     for role in ("target", "track_a", "track_b"):
         files = materials[role].copy()
         info = json.loads(files.pop("manifest.json"))
-        require(info["role"] == role and info["snapshot_id"] == snapshot_id
-                and info["id"] == pred["id"] and info["cases"], "MISSING_OR_STALE_TRACK")
+        require(set(info) == {"role", "record", "cases"} | ({"production_paths"} if role == "target" else set())
+                and info["role"] == role and info["cases"], "MISSING_OR_STALE_TRACK")
+        contract = _contract(info["record"], snapshot_id, parent, business_id=pred["business_id"])
         if role == "target":
-            require(_contract(info) == _contract(pred), "CONFLICTING_AUTHORITY")
+            require(not contract["record"]["unresolved"] and all(
+                contract["record"][k] == pred[k] for k in ("behavior_authority", "authority_basis")),
+                "CONFLICTING_AUTHORITY")
             allowed = set(info["production_paths"])
-            require(allowed, "MISSING_PRODUCTION_SCOPE")
+            require(allowed and pred["source"].rsplit(":", 1)[0] in allowed, "MISSING_PRODUCTION_SCOPE")
             for path in allowed:
                 _production(path, parent=parent)
         else:
-            require(_contract(info) == "SPEC_CONFIRMED", "UNCONFIRMED_PRESERVATION")
+            require(contract["preserve_eligible"], "UNCONFIRMED_PRESERVATION")
         cases = info["cases"]
         require({c["test_id"].split("::")[0] for c in cases} == set(files)
                 and not names.intersection(files), "MISSING_OR_REUSED_TEST_FILE")
@@ -286,7 +316,7 @@ def _bundles(materials, snapshot_id, parent):
             else:
                 require("failure" not in case, "INVALID_TRACK_EXPECTATION")
         suites[role] = (files, cases)
-    return suites, allowed, pred
+    return suites, allowed, checked
 
 
 def _replay(parent, candidate, suites, timeout):
@@ -333,10 +363,12 @@ def verify_patch_dual_version(repo_dir, *, prediction_manifest, track_a_dir, tra
             rep["snapshot"] = snap
             materials, events = collect(paths, custody, custody_sha256, snap["snapshot_id"])
             rep.update(custody_sha256=custody_sha256, seals=events)
-            suites, allowed, pred = _bundles(materials, snap["snapshot_id"], parent)
+            suites, allowed, checked = _bundles(materials, snap["snapshot_id"], parent)
+            pred = checked["record"]
             rep["prediction_sha256"] = digest(next(iter(materials["prediction"].values())))
-            rep["behavior_authority"] = _contract(pred)
-            rep["uncovered_gap"] = pred.get("uncovered_gap", pred.get("uncovered_test_gap"))
+            rep["record_prediction_sha256"] = checked["prediction_sha256"]
+            rep["behavior_authority"] = pred["behavior_authority"]
+            rep["uncovered_test_gap"] = pred["uncovered_test_gap"]
             for stage in ("first_draft", "final"):
                 tree = Path(tmp) / stage
                 result = rep[stage]
@@ -354,6 +386,10 @@ def verify_patch_dual_version(repo_dir, *, prediction_manifest, track_a_dir, tra
         require(all(entry[side]["status"] != "INVALID"
                     for group in rep["first_draft"]["matrix"].values()
                     for entry in group for side in ("parent", "candidate")), "INVALID_FIRST_REPLAY")
+        if rep["final"]["passed"]:
+            matrix = rep["final"]["matrix"]
+            rep["final_record"] = _final_record(checked, matrix,
+                [entry["test_id"] for group in matrix.values() for entry in group])
         rep["promoted"] = rep["final"]["passed"]
         rep["verdict"] = "TOOL_PASS" if rep["promoted"] else "VETO_" + rep["final"]["failures"][0]
     except Exception as exc:

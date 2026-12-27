@@ -57,18 +57,30 @@ def synthetic_controls(tmp):
                 failures=failures)
 
 
-def strict_pack(name, repo, tmp):
+def stock_commit(name):
+    data = ROOT / "packs" / name / "generated" / "repo-map.json"
+    pin = json.loads(data.read_bytes())["commit_sha"]
+    require(re.fullmatch("[a-f0-9]{40}", pin), "MISSING_PACK_PIN")
+    return pin
+
+
+def strict_pack(name, repo, tmp, *, static_only=False):
     pack = ROOT / "packs" / name
     report = tmp / (name + ".json")
     args = [str(pack), str(repo), "--check-single-read-index", "--check-doc-consistency",
             "--strict-v4", "--json-out", str(report)]
+    if name != "cockpit":
+        args.extend(["--manifest", str(ROOT / "references/workspace-craft.yaml"), "--label", name])
     with contextlib.redirect_stdout(io.StringIO()):
         rc = verify_pack_v4.main(args)
     result = json.loads(report.read_bytes())
-    require(result["commit_sha"] == snapshot.verify_blind_snapshot(repo)["source_commit_sha"],
-            "PACK_VERSION_MISMATCH")
-    return dict(status="PASS" if rc == 0 and not result["error_list"] else "FAIL",
-                exit_code=rc, error_count=len(result["error_list"]), report_sha256=digest(report.read_bytes()))
+    require(result["commit_sha"] == stock_commit(name), "PACK_VERSION_MISMATCH")
+    if not static_only:
+        require(result["commit_sha"] == snapshot.verify_blind_snapshot(repo)["source_commit_sha"],
+                "PACK_VERSION_MISMATCH")
+    return dict(status="PASS" if rc == result["exit_code"] == 0 and not result["error_list"] else "FAIL",
+                exit_code=rc, error_count=len(result["error_list"]), report_sha256=digest(report.read_bytes()),
+                coverage_status=result["coverage_status"], unresolved_count=result["unresolved_count"])
 
 
 def strict_cross(web, ca, tmp):
@@ -107,26 +119,37 @@ def unpack_deps(archive, pin, dest):
 def observed(tree, deps, test, *, package="infra/errorcode"):
     """Public historical diagnostics only. Never feed these observations into formal verdicts."""
     bindings = []
+    env = {}
     if test.endswith(".ts"):
         cwd = "/work/server"
         node = shutil.which("node")
         require(node and (deps / "node_modules").is_dir(), "MISSING_OFFLINE_NODE_RUNTIME")
-        bindings.append((Path(node).resolve(), "/node"))
+        bindings.extend([(Path(node).resolve(), "/node"), (deps / "node_modules", "/node_modules")])
         for rel in ("node_modules", "server/node_modules"):
             if (deps / rel).is_dir():
                 (tree / rel).mkdir(exist_ok=True)
                 bindings.append((deps / rel, "/work/" + rel))
         argv = ["/node", "/work/node_modules/vitest/vitest.mjs", "run", test.removeprefix("server/"),
-                "--reporter=json", "--outputFile=/out/results.json"]
+                "--reporter=json", "--outputFile=/out/results.json", "--config", "/out/vitest.config.mts",
+                "--no-cache", "--maxWorkers=1", "--minWorkers=1"]
     else:
         cwd = "/work/servers/forge-agent"
         require((deps / "go").is_dir(), "MISSING_OFFLINE_GO_DEPS")
-        bindings.append((deps / "go", "/offline"))
-        argv = ["go", "test", "-json", "-mod=readonly", "-count=1", "-run", test, "./" + package]
+        go = Path(shutil.which("go")).resolve().parent.parent
+        require((go / "VERSION").is_file(), "MISSING_GO_TOOLCHAIN")
+        bindings.extend([(deps / "go", "/offline"), (go, "/tools/go")])
+        env.update(GOMODCACHE="/offline", GOROOT="/tools/go", CGO_ENABLED="0")
+        argv = ["/tools/go/bin/go", "test", "-json", "-mod=readonly", "-count=1", "-run", test, "./" + package]
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
-        rc, raw, stderr = isolated_command(tree, out, argv, 180, cwd=cwd, bindings=bindings,
-                                            env={"GOMODCACHE": "/offline"})
+        if test.endswith(".ts"):
+            # Vite writes a timestamped module beside its config. Keep source
+            # and dependencies read-only, give it a disposable config copy.
+            shutil.copyfile(tree / "server/vitest.config.ts", out / "vitest.config.mts")
+            (out / "hosts").write_text("127.0.0.1 localhost\n")
+            bindings.append((out / "hosts", "/etc/hosts"))
+        rc, raw, stderr = isolated_command(tree, out, argv, 180, cwd=cwd, bindings=bindings, env=env)
+        output_hash = digest(raw + stderr)
         if test.endswith(".ts"):
             if not (out / "results.json").is_file():
                 return dict(status="INVALID", exit_code=rc, output_sha256=digest(raw + stderr))
@@ -139,7 +162,7 @@ def observed(tree, deps, test, *, package="infra/errorcode"):
                     for e in events if "Test" in e and e["Action"] in ("pass", "fail", "skip")]
         states = {state for _, state in runs}
         valid = runs and states <= {"passed", "failed"} and rc == int("failed" in states)
-        return dict(status=("GREEN" if not rc else "RED") if valid else "INVALID",
+        return dict(status=("GREEN" if not rc else "RED") if valid else "INVALID", output_sha256=output_hash,
                     test_results=runs, report_sha256=digest(raw), exit_code=rc)
 
 
@@ -180,12 +203,15 @@ def public_versions(base, deps, tmp, tests, overlays, go):
         if go:
             info["n_minus_1_breaks"] = len(verify_cross_repo_v4.check_n_minus_1_ca(str(base), str(tree)))
             info["architecture"] = observed(tree, deps, "^TestArchitectureImportBoundaries$", package="quality")
-            selectors = ["^TestL6TargetNilBaseNoPanic$", "^TestL6ContractPreservation$",
-                         "^Test(Error|Wrap|WithCause|CodeOf)"]
+            native = observed(tree, deps, "^Test")
+            selectors = ["^TestL6TargetNilBaseNoPanic$", "^TestL6ContractPreservation$"]
         else:
             selectors = ["server/test/unit/l6_budget_target.spec.ts", "server/test/unit/l6_budget_contract.spec.ts"]
         shutil.copytree(tests, tree, dirs_exist_ok=True)
         info["runs"] = [observed(tree, deps, test) for test in selectors]
+        if go:
+            # Run every existing package test without injecting either example test.
+            info["runs"].append(native)
         versions[name] = info
     return versions
 
@@ -497,22 +523,100 @@ def check_observations(public, go):
     return True
 
 
-def stock(root, tmp, archive, pin):
+def resolution(trees):
+    results = {}
+    for key, name, query, expected in (
+        ("CodingAgent", "CodingAgent", "Wrap WithCause ErrResourceNotFound",
+         {"errorcode.Wrap": "67-92", "errorcode.WithCause": "51-64"}),
+        ("Web", "Web", "ActiveRunReaper StreamStore run:active",
+         {"core.StreamStore": "46-46", "bff.StreamConsumer.RunActiveRunReaper": "771-773"}),
+        ("FinalizeRun", "Web", "FinalizeRun", {"bff.StreamConsumer.FinalizeRun": "404-406"}),
+    ):
+        if name not in trees:
+            results[key] = {"status": "NOT_RUN"}
+            continue
+        found = resolve_context.resolve_two_stage_context(str(trees[name]), str(ROOT / "packs" / name), query)
+        symbols = {r["symbol"]: r["range"] for r in found["stage2_live_source_hops"]}
+        ok = (found["complete"] and not found["unresolved_anchors"] and
+              found["commit_sha"] == stock_commit(name) and expected.items() <= symbols.items())
+        summary = dict(symbols=symbols, unresolved=len(found["unresolved_anchors"]))
+        if key == "FinalizeRun":
+            hits = [t for t in found["test_candidates"] if t["symbol"] == key
+                    and t["test_id"].startswith("bff.TestFinalizer") and t["assertion_lines"]]
+            summary["test_candidates"] = len(hits)
+            ok = ok and any({1612, 1619} <= set(t["assertion_lines"]) for t in hits)
+        results[key] = dict(summary, status="PASS" if ok else "FAIL")
+    return results
+
+
+NAMES = ("Web", "CodingAgent", "cockpit")
+
+
+def static_checks(root, tmp):
+    """Public source copies only. No code from these paths enters the native runners."""
+    tmp.mkdir()
+    trees = {name: root / name for name in NAMES}
+    packs = {name: strict_pack(name, tree, tmp, static_only=True) for name, tree in trees.items()}
+    cross = strict_cross(trees["Web"], trees["CodingAgent"], tmp)
+    lookups = resolution(trees)
+    ok = all(item["status"] == "PASS" for item in (*packs.values(), cross, *lookups.values()))
+    return dict(scope="STATIC_ONLY", packs=packs, cross_repo=cross, resolution=lookups,
+                status="PASS" if ok else "FAIL")
+
+
+def go_fixture(root, tmp):
+    """An independent historical package exercise with a fixed, narrow scope.
+
+    Never use its partial architecture scan or its tree to attest a full pack.
+    """
+    repo = root / "CodingAgent"
+    commit = stock_commit("CodingAgent")
+    scope = {"spec/errors.json", "servers/forge-agent/go.mod", "servers/forge-agent/go.sum",
+             "servers/forge-agent/infra/errorcode", "servers/forge-agent/quality",
+             "servers/forge-agent/domain/constants"}
+    excluded = []
+
+    def visit(prefix):
+        paths = subprocess.check_output(["git", "--no-replace-objects", "-C", str(repo),
+                                         "ls-tree", "-z", "--name-only", commit + ":" + prefix])
+        for item in paths.split(b"\0"):
+            if not item:
+                continue
+            path = prefix + item.decode()
+            if path in scope:
+                continue
+            if any(key.startswith(path + "/") for key in scope):
+                visit(path + "/")
+            else:
+                excluded.append(path)
+
+    visit("")
+    tree = tmp / "public-errorcode"
+    snapshot.create_quarantined_snapshot(repo, tree, commit=commit, extra_excludes=excluded, blind_eval=True,
+                                          manifest_path=ROOT / "references/workspace-craft.yaml",
+                                          repo_label="CodingAgent")
+    return tree
+
+
+def stock(root, tmp, archive, pin, *, public_go_fixture=False):
     trees = {}
     result = {"packs": {}, "resolution": {}}
-    for name in ("Web", "CodingAgent", "cockpit"):
-        tree = trees[name] = tmp / name
+    for name in NAMES:
+        tree = tmp / name
         policy = ROOT / "references/workspace-craft.yaml" if name != "cockpit" else None
-        meta = snapshot.create_quarantined_snapshot(root / name, tree, manifest_path=policy,
-                                                      repo_label=name, blind_eval=True)
-        result["packs"][name] = dict(snapshot=meta, strict_v4=strict_pack(name, tree, tmp))
-    result["cross_repo"] = strict_cross(trees["Web"], trees["CodingAgent"], tmp)
-    for name, query in (("CodingAgent", "Wrap WithCause ErrResourceNotFound"),
-                        ("Web", "ActiveRunReaper StreamStore run:active")):
-        found = resolve_context.resolve_two_stage_context(str(trees[name]), str(ROOT / "packs" / name), query)
-        result["resolution"][name] = {k: found[k] for k in
-                                      ("stage1_pack_reads_count", "stage2_live_source_hops_count")}
-    passed = result["cross_repo"]["status"] == "PASS" and all(
+        try:
+            meta = snapshot.create_quarantined_snapshot(root / name, tree, commit=stock_commit(name),
+                                                        manifest_path=policy, repo_label=name, blind_eval=True)
+            result["packs"][name] = dict(snapshot=meta, strict_v4=strict_pack(name, tree, tmp))
+            trees[name] = tree
+        except Exception as exc:
+            result["packs"][name] = dict(status="INVALID", reason=engine._error(exc),
+                                         audit=getattr(exc, "audit", {}), strict_v4={"status": "NOT_RUN"})
+    result["cross_repo"] = (strict_cross(trees["Web"], trees["CodingAgent"], tmp)
+                            if {"Web", "CodingAgent"} <= trees.keys() else {"status": "NOT_RUN"})
+    result["resolution"] = resolution(trees)
+    passed = all(r["status"] == "PASS" for r in result["resolution"].values()) and (
+        result["cross_repo"]["status"] == "PASS") and all(
         p["strict_v4"]["status"] == "PASS" for p in result["packs"].values())
     result["status"] = "PASS" if passed else "FAIL"
     if not archive:
@@ -524,11 +628,20 @@ def stock(root, tmp, archive, pin):
     unpack_deps(archive, pin, deps)
     result["offline_bundle_sha256"] = pin
     for name, runner in (("CodingAgent", public_go), ("cockpit", public_ts)):
-        snapshot.verify_blind_snapshot(trees[name])
+        source = trees.get(name)
         work = tmp / (name + "_examples")
         work.mkdir()
         try:
-            result[name] = runner(trees[name], deps, work)
+            if name == "CodingAgent" and public_go_fixture and not source:
+                result["go_scope"] = "PACKAGE_FIXTURE_ONLY"
+                source = go_fixture(root, tmp)
+            if not source:
+                result[name] = dict(status="NOT_RUN", reason="NO_BLIND_SNAPSHOT")
+                continue
+            meta = snapshot.verify_blind_snapshot(source)
+            require(meta["source_commit_sha"] == stock_commit(name), "STALE_PUBLIC_FIXTURE")
+            result[name] = runner(source, deps, work)
+            result[name]["snapshot_id"] = meta["snapshot_id"]
             if not check_observations(result[name], name == "CodingAgent"):
                 result["status"] = "FAIL"
         except Exception as exc:
@@ -541,27 +654,42 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--stock-root", type=Path)
+    parser.add_argument("--public-static-root", type=Path,
+                        help="Separate pinned source copies for static integrity and lookup only")
+    parser.add_argument("--public-go-fixture", action="store_true",
+                        help="Also allow a separate public errorcode package exercise if full stock is rejected")
     parser.add_argument("--offline-bundle", type=Path)
     parser.add_argument("--bundle-sha256")
     args = parser.parse_args(argv)
     if args.offline_bundle and not (args.stock_root and args.bundle_sha256):
         parser.error("An offline bundle requires --stock-root and --bundle-sha256")
+    if args.public_go_fixture and not args.offline_bundle:
+        parser.error("The public package replay requires the pinned offline bundle")
     rep = dict(scope="TOOL_SELF_CHECK_ONLY", agent_performance="NOT_MEASURED",
                pilot="NOT_RUN", stock="NOT_RUN")
     with tempfile.TemporaryDirectory() as work:
         tmp = Path(work)
         rep["controls"] = synthetic_controls(tmp)
         passed = rep["controls"]["status"] == "PASS"
+        if args.public_static_root:
+            try:
+                rep["public_static"] = static_checks(args.public_static_root, tmp / "static")
+                passed = passed and rep["public_static"]["status"] == "PASS"
+            except Exception as exc:
+                rep["public_static"] = dict(status="INVALID", reason=engine._error(exc))
+                passed = False
         if args.stock_root:
             try:
-                rep["stock"] = stock(args.stock_root, tmp, args.offline_bundle, args.bundle_sha256)
+                rep["stock"] = stock(args.stock_root, tmp, args.offline_bundle, args.bundle_sha256,
+                                     public_go_fixture=args.public_go_fixture)
                 passed = passed and rep["stock"]["status"] == "PASS"
             except Exception as exc:
                 rep["stock"] = dict(status="INVALID", reason=engine._error(exc))
                 passed = False
     payload = json.dumps(rep, indent=2, ensure_ascii=False)
     if args.json_out:
-        require(not args.stock_root or not args.json_out.resolve().is_relative_to(args.stock_root.resolve()),
+        require(not any(src and args.json_out.resolve().is_relative_to(src.resolve()) for src in
+                        (args.stock_root, args.public_static_root)),
                 "OUTPUT_IN_SOURCE")
         with args.json_out.open("x") as stream:
             stream.write(payload + "\n")
