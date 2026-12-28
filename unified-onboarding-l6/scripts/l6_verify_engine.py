@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 from check_records import validate_record
-from l6_custody import canonical, collect, pinned_json
+from l6_custody import ARM_SPECS, canonical, collect, pinned_json
 from l6_native import digest, relative, require, run_case
 from snapshot_quarantine import (
     BLIND_METADATA, SOURCE_SUFFIXES, blind_exclusion, create_quarantined_snapshot,
@@ -276,26 +276,43 @@ def verify_understanding(repo_dir, spec_data, *, denominator_file=None, denomina
     return rep
 
 
-def _bundles(materials, snapshot_id, parent):
-    pred = json.loads(next(iter(materials["prediction"].values())))
-    require(len(materials["prediction"]) == 1, "INVALID_PREDICTION")
-    checked = _contract(pred, snapshot_id, parent)
-    pred = checked["record"]
-    require(pred["behavior_authority"] != "OBSERVED_LEGACY_PENDING_CONFIRM" and not pred["unresolved"],
+def _require_resolved(record):
+    require(record["behavior_authority"] != "OBSERVED_LEGACY_PENDING_CONFIRM" and not record["unresolved"],
             "UNRESOLVED_AUTHORITY")
+
+
+def _bundles(materials, snapshot_id, parent, *, arm="C"):
+    require(isinstance(arm, str) and arm in ARM_SPECS, "INVALID_ARM")
+    checked = None
+    if arm == "C":
+        require(len(materials["prediction"]) == 1, "INVALID_PREDICTION")
+        checked = _contract(json.loads(next(iter(materials["prediction"].values()))), snapshot_id, parent)
+        _require_resolved(checked["record"])
+        roles = ("target", "track_a", "track_b")
+    else:
+        require("prediction" not in materials and "track_a" not in materials, "UNEXPECTED_C_ONLY_MATERIAL")
+        roles = ("target", "track_b")
     suites, names, identifiers = {}, set(), set()
-    for role in ("target", "track_a", "track_b"):
+    for role in roles:
         files = materials[role].copy()
         info = json.loads(files.pop("manifest.json"))
         require(set(info) == {"role", "record", "cases"} | ({"production_paths"} if role == "target" else set())
                 and info["role"] == role and info["cases"], "MISSING_OR_STALE_TRACK")
-        contract = _contract(info["record"], snapshot_id, parent, business_id=pred["business_id"])
+        contract = _contract(info["record"], snapshot_id, parent,
+                             business_id=checked["record"]["business_id"] if checked is not None else None)
         if role == "target":
-            require(not contract["record"]["unresolved"] and all(
-                contract["record"][k] == pred[k] for k in ("behavior_authority", "authority_basis")),
-                "CONFLICTING_AUTHORITY")
+            # Only C has an independent developer prediction. A/B bind the
+            # same contract schema directly to the custodian's target.
+            if arm != "C":
+                checked = contract
+                _require_resolved(checked["record"])
+            else:
+                require(not contract["record"]["unresolved"] and all(
+                    contract["record"][k] == checked["record"][k] for k in ("behavior_authority", "authority_basis")),
+                    "CONFLICTING_AUTHORITY")
+            require(isinstance(info["production_paths"], list), "MISSING_PRODUCTION_SCOPE")
             allowed = set(info["production_paths"])
-            require(allowed and pred["source"].rsplit(":", 1)[0] in allowed, "MISSING_PRODUCTION_SCOPE")
+            require(allowed and checked["record"]["source"].rsplit(":", 1)[0] in allowed, "MISSING_PRODUCTION_SCOPE")
             for path in allowed:
                 _production(path, parent=parent)
         else:
@@ -332,43 +349,59 @@ def _replay(parent, candidate, suites, timeout):
             matrix[role].append(dict(test_id=case["test_id"], parent=left, candidate=right,
                                      expected_parent=expected, passed=ok))
             if not ok:
-                if role == "target":
+                if right["status"] == "INVALID" and left["status"] == expected:
+                    failures.append("INVALID_CANDIDATE_REPLAY")
+                elif role == "target":
                     failures.append("TARGET_NOT_REPRODUCED" if left["status"] != expected else "TARGET_FIX_FAILED")
                 else:
                     failures.append("INVALID_PARENT_CONTRACT" if not left["passed"] else "CONTRACT_REGRESSION")
     return dict(matrix=matrix, failures=failures, passed=not failures)
 
 
-def verify_patch_dual_version(repo_dir, *, prediction_manifest, track_a_dir, track_b_dir, target_dir,
-                              first_draft, custody, custody_sha256, patch_file=None,
-                              candidate_overlay_dir=None, timeout_sec=180, commit=None,
-                              manifest=None, label=None):
+def _check_slots(arm, prediction_manifest, track_a_dir):
+    require(isinstance(arm, str) and arm in ARM_SPECS, "INVALID_ARM")
+    if arm == "C":
+        require(prediction_manifest and track_a_dir, "MISSING_C_REQUIRED_SLOTS")
+    else:
+        require(prediction_manifest is None and track_a_dir is None, "UNEXPECTED_C_ONLY_SLOTS")
+
+
+def verify_patch_dual_version(repo_dir, *, arm="C", prediction_manifest=None, track_a_dir=None,
+                              track_b_dir, target_dir, first_draft, custody, custody_sha256,
+                              patch_file=None, candidate_overlay_dir=None, timeout_sec=180,
+                              commit=None, manifest=None, label=None):
     """Check both immutable drafts. The final draft cannot erase a failed first attempt."""
-    rep = dict(engine="l6_patch", promoted=False, first_draft={"status": "NOT_RUN"},
+    rep = dict(engine="l6_patch", arm=arm, promoted=False, first_draft={"status": "NOT_RUN"},
                final={"status": "NOT_RUN"}, scope="TOOL_CHECK_ONLY")
     try:
+        _check_slots(arm, prediction_manifest, track_a_dir)
+        rep["feedback_limit"] = ARM_SPECS[arm]["feedback_limit"]
         require(bool(patch_file) != bool(candidate_overlay_dir), "AMBIGUOUS_CANDIDATE")
-        prediction = Path(prediction_manifest)
-        require(prediction.is_file(), "INVALID_PREDICTION_PATH")
-        paths = dict(prediction=prediction, track_a=Path(track_a_dir), track_b=Path(track_b_dir),
-                     target=Path(target_dir), first_draft=Path(first_draft),
+        paths = dict(track_b=Path(track_b_dir), target=Path(target_dir), first_draft=Path(first_draft),
                      final=Path(patch_file or candidate_overlay_dir))
-        require(all(paths[k].is_dir() for k in ("track_a", "track_b", "target"))
-                and paths["final"].is_file() == bool(patch_file), "INVALID_MATERIAL_PATH")
+        if arm == "C":
+            paths.update(prediction=Path(prediction_manifest), track_a=Path(track_a_dir))
+            require(paths["prediction"].is_file(), "INVALID_PREDICTION_PATH")
+            require(paths["track_a"].is_dir(), "INVALID_MATERIAL_PATH")
+        else:
+            rep.update(prediction_sha256=None, record_prediction_sha256=None, final_record=None)
+        require(target_dir and track_b_dir and first_draft and paths["target"].is_dir() and paths["track_b"].is_dir()
+                and (paths["first_draft"].is_dir() or paths["first_draft"].is_file())
+                and (paths["final"].is_file() if patch_file else paths["final"].is_dir()), "INVALID_MATERIAL_PATH")
         for path in [*paths.values(), Path(custody)]:
             require(not path.resolve().is_relative_to(Path(repo_dir).resolve()), "MATERIAL_IN_SOURCE")
         with tempfile.TemporaryDirectory() as tmp:
             parent = Path(tmp) / "parent"
             snap = _parent(repo_dir, parent, commit, manifest, label)
             rep["snapshot"] = snap
-            materials, events = collect(paths, custody, custody_sha256, snap["snapshot_id"])
+            materials, events = collect(paths, custody, custody_sha256, snap["snapshot_id"], expected_arm=arm)
             rep.update(custody_sha256=custody_sha256, seals=events)
-            suites, allowed, checked = _bundles(materials, snap["snapshot_id"], parent)
-            pred = checked["record"]
-            rep["prediction_sha256"] = digest(next(iter(materials["prediction"].values())))
-            rep["record_prediction_sha256"] = checked["prediction_sha256"]
-            rep["behavior_authority"] = pred["behavior_authority"]
-            rep["uncovered_test_gap"] = pred["uncovered_test_gap"]
+            suites, allowed, checked = _bundles(materials, snap["snapshot_id"], parent, arm=arm)
+            if arm == "C":
+                rep["prediction_sha256"] = digest(next(iter(materials["prediction"].values())))
+                rep["record_prediction_sha256"] = checked["prediction_sha256"]
+            rep["behavior_authority"] = checked["record"]["behavior_authority"]
+            rep["uncovered_test_gap"] = checked["record"]["uncovered_test_gap"]
             for stage in ("first_draft", "final"):
                 tree = Path(tmp) / stage
                 result = rep[stage]
@@ -379,14 +412,14 @@ def verify_patch_dual_version(repo_dir, *, prediction_manifest, track_a_dir, tra
                 result["prediction_sha256"] = rep["prediction_sha256"]
                 result["receipt_sha256"] = digest(canonical(result))
             # Refuse drift including re-permissioning while tests were running.
-            collect(paths, custody, custody_sha256, snap["snapshot_id"])
+            collect(paths, custody, custody_sha256, snap["snapshot_id"], expected_arm=arm)
         # An invalid execution (timeout, skip, missing report, etc.) cannot
         # be replaced with a later draft. A valid first-draft regression is
         # independently retained even when the final draft corrects it.
         require(all(entry[side]["status"] != "INVALID"
                     for group in rep["first_draft"]["matrix"].values()
                     for entry in group for side in ("parent", "candidate")), "INVALID_FIRST_REPLAY")
-        if rep["final"]["passed"]:
+        if arm == "C" and rep["final"]["passed"]:
             matrix = rep["final"]["matrix"]
             rep["final_record"] = _final_record(checked, matrix,
                 [entry["test_id"] for group in matrix.values() for entry in group])
@@ -410,8 +443,10 @@ def main(argv=None):
     understanding.add_argument("--denominator", dest="denominator_file", required=True)
     understanding.add_argument("--denominator-sha256", required=True, help="Independent evaluator pin")
     patch = sub.add_parser("verify-patch")
-    for flag in ("prediction-manifest", "track-a-dir", "track-b-dir", "target-dir",
-                 "first-draft", "custody", "custody-sha256"):
+    patch.add_argument("--arm", choices=tuple(ARM_SPECS), required=True)
+    patch.add_argument("--prediction-manifest", nargs="?", const="")
+    patch.add_argument("--track-a-dir", nargs="?", const="")
+    for flag in ("track-b-dir", "target-dir", "first-draft", "custody", "custody-sha256"):
         patch.add_argument("--" + flag, required=True)
     group = patch.add_mutually_exclusive_group(required=True)
     group.add_argument("--patch", dest="patch_file")
@@ -434,6 +469,10 @@ def main(argv=None):
             rep = dict(all_verified=False, reason=_error(exc))
         ok = rep["all_verified"]
     else:
+        try:
+            _check_slots(kwargs["arm"], kwargs["prediction_manifest"], kwargs["track_a_dir"])
+        except ValueError as exc:
+            patch.error(str(exc))
         rep = verify_patch_dual_version(**kwargs)
         ok = rep["promoted"]
     payload = json.dumps(rep, ensure_ascii=False, indent=2)

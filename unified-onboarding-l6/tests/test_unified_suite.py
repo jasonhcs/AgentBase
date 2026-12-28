@@ -16,7 +16,7 @@ SCRIPTS_DIR = SUITE_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from l6_native import digest, run_case  # noqa: E402
-from l6_custody import freeze  # noqa: E402
+from l6_custody import canonical, collect, freeze  # noqa: E402
 import extract_v4  # noqa: E402
 import l6_verify_engine  # noqa: E402
 import snapshot_quarantine  # noqa: E402
@@ -325,14 +325,17 @@ def _diff(source):
                                         fromfile="a/amount.py", tofile="b/amount.py"))
 
 
-def _bundle(tmp, *, crash_changes=None, mix=False, first_source=FIRST, final=FINAL, crash=True, old_b=False,
-            modify=None):
+def _bundle(tmp, *, arm, crash_changes=None, mix=False, first_source=FIRST, final=FINAL, crash=True,
+            old_b=False, modify=None, swap=False, owners=None, edit=None, early=None):
     repo, snap, sid = _source(tmp)
     events = []
 
     def seal(role, uid, files, single=None):
         # The synthetic evaluator runs as root. Only these new disposable inboxes
         # are assigned numeric fixture owners. No users, services or groups created.
+        uid = (owners or {}).get(role, uid)
+        if edit:
+            edit(role, files)
         time.sleep(0.02)
         folder = tmp / role
         folder.mkdir(mode=0o700)
@@ -342,10 +345,14 @@ def _bundle(tmp, *, crash_changes=None, mix=False, first_source=FIRST, final=FIN
             path.chmod(0o600)
             if old_b and role == "track_b":
                 os.utime(path, (1, 1))
+            if early and role == early[0] and name != "manifest.json":
+                stamp = events[-1]["sealed_ns"] + early[1]
+                os.utime(path, ns=(stamp, stamp))
+                assert path.stat().st_mtime_ns == stamp
             os.chown(path, uid, -1)
         os.chown(folder, uid, -1)
         target = folder / single if single else folder
-        events.append(freeze(role, target))
+        events.append(freeze(role, target, arm=arm))
         return target
 
     def record(role, x, want):
@@ -372,17 +379,25 @@ def _bundle(tmp, *, crash_changes=None, mix=False, first_source=FIRST, final=FIN
             f"from amount import amount\ndef test_bound():\n    got = amount({x})\n    assert got == {want}\n")})
 
     target = suite("target", 60001, 10 if crash else 7, 0)
-    pred = record("prediction", 10 if crash else 7, 0)
-    prediction = seal("prediction", 60002, {"manifest.json": json.dumps(pred)}, "manifest.json")
-    a = suite("track_a", 60003, 9, 9)
+    extra = {}
+    if arm == "C":
+        if swap:
+            extra["track_a_dir"] = suite("track_a", 60003, 9, 9)
+        pred = record("prediction", 10 if crash else 7, 0)
+        extra["prediction_manifest"] = seal("prediction", 60002, {"manifest.json": json.dumps(pred)}, "manifest.json")
+        if not swap:
+            extra["track_a_dir"] = suite("track_a", 60003, 9, 9)
     first = seal("first_draft", 60002, {"amount.py": first_source})
-    b = suite("track_b", 60003 if mix else 60004, 8, 8)
+    if arm != "A":
+        b = suite("track_b", 60003 if mix else 60004, 8, 8)
     patch = seal("final", 60002, {"change.diff": _diff(final)}, "change.diff")
+    if arm == "A":
+        b = suite("track_b", 60004, 8, 8)
     ledger = tmp / "custody.json"
-    ledger.write_text(json.dumps(dict(snapshot_id=sid, events=events)))
+    ledger.write_text(json.dumps(dict(snapshot_id=sid, arm=arm, feedback_limit=0 if arm == "A" else 1, events=events)))
     ledger.chmod(0o600)
-    return dict(repo_dir=snap, prediction_manifest=prediction, target_dir=target,
-                track_a_dir=a, track_b_dir=b, first_draft=first, patch_file=patch,
+    return dict(repo_dir=snap, arm=arm, target_dir=target, **extra,
+                track_b_dir=b, first_draft=first, patch_file=patch,
                 custody=ledger, custody_sha256=digest(ledger.read_bytes()))
 
 
@@ -395,7 +410,7 @@ def _bundle(tmp, *, crash_changes=None, mix=False, first_source=FIRST, final=FIN
     ("missing", "INVALID_MATERIAL_PATH"),
 ])
 def test_p0_5_track_separation_and_authority(tmp_path, violation, reason):
-    kwargs = _bundle(tmp_path, mix=violation == "shared_uid", old_b=violation == "premature_b")
+    kwargs = _bundle(tmp_path, arm="C", mix=violation == "shared_uid", old_b=violation == "premature_b")
     a = kwargs["track_a_dir"]
     if violation == "same_dir":
         kwargs["track_b_dir"] = a
@@ -446,7 +461,7 @@ def test_p0_6_blind_source_and_audit(tmp_path):
 
 
 def test_positive_target_crash_and_dual_track_cli(tmp_path):
-    kwargs = _bundle(tmp_path)
+    kwargs = _bundle(tmp_path, arm="C")
     output = tmp_path / "result.json"
     argv = ["verify-patch", "--json-out", str(output)]
     for key, value in kwargs.items():
@@ -459,7 +474,6 @@ def test_positive_target_crash_and_dual_track_cli(tmp_path):
     assert rep["first_draft"]["receipt_sha256"] != rep["final"]["receipt_sha256"]
     assert rep["final"]["prediction_sha256"] == digest(kwargs["prediction_manifest"].read_bytes())
     from check_records import validate_record
-    from l6_custody import canonical
     checked = validate_record(rep["final_record"], stage="final", prediction_sha256=rep["record_prediction_sha256"])
     assert not checked["preserve_eligible"]
     assert rep["final_record"]["receipt"]["sha256"] == digest(canonical(rep["final"]["matrix"]))
@@ -480,7 +494,7 @@ def test_positive_target_crash_and_dual_track_cli(tmp_path):
 @pytest.mark.parametrize("override", [{"inputs": {"x": 8}}, {"line": 4}, {"path": "other.py"},
                                        {"exception": "ValueError"}, {"message": "different"}])
 def test_target_crash_must_match_registration(tmp_path, override):
-    kwargs = _bundle(tmp_path, crash_changes=override)
+    kwargs = _bundle(tmp_path, arm="C", crash_changes=override)
     target = kwargs["target_dir"]
     case = json.loads((target / "manifest.json").read_text())["cases"][0]
     result = l6_verify_engine._run_with_tests(kwargs["repo_dir"],
@@ -527,7 +541,7 @@ def test_go_json_native_mutant_and_compile_failure(tmp_path):
 
 def test_p0_1_real_assertion_target_replay(tmp_path):
     changed = PARENT.replace("return x", "return 0 if x == 7 else x")
-    kwargs = _bundle(tmp_path, first_source=changed, final=changed, crash=False)
+    kwargs = _bundle(tmp_path, arm="C", first_source=changed, final=changed, crash=False)
     rep = l6_verify_engine.verify_patch_dual_version(**kwargs)
     assert rep["promoted"], rep
     for stage in ["first_draft", "final"]:
@@ -542,7 +556,7 @@ def test_p0_1_unexecuted_anchor(tmp_path):
 
 
 def test_p0_1_invalid_first_replay_stays_invalid(tmp_path):
-    kwargs = _bundle(tmp_path, first_source="def amount(:\n")
+    kwargs = _bundle(tmp_path, arm="C", first_source="def amount(:\n")
     rep = l6_verify_engine.verify_patch_dual_version(**kwargs)
     assert not rep["promoted"] and rep["reason"] == "INVALID_FIRST_REPLAY", rep
     assert rep["first_draft"]["failures"] and rep["final"]["passed"]
@@ -586,7 +600,7 @@ def test_p0_4_untrusted_or_stale_denominator(tmp_path):
 
 def test_p0_5_untrusted_combined_api_removed():
     with pytest.raises(SystemExit) as exc:
-        l6_verify_engine.main(["verify-patch", "--repo", ".", "--test-overlay-dir", ".",
+        l6_verify_engine.main(["verify-patch", "--arm", "C", "--repo", ".", "--test-overlay-dir", ".",
             "--prediction-manifest", "p", "--track-a-dir", "a", "--track-b-dir", "b",
             "--target-dir", "target", "--custody", "ledger", "--custody-sha256", "pin",
             "--first-draft", "first", "--patch", "final"])
@@ -714,11 +728,366 @@ def test_p0_5_unfit_sealed_records_cannot_start_replay(tmp_path, role, field, va
                 item.pop(field)
             else:
                 item[field] = value
-    result = l6_verify_engine.verify_patch_dual_version(**_bundle(tmp_path, modify=change))
+    result = l6_verify_engine.verify_patch_dual_version(**_bundle(tmp_path, arm="C", modify=change))
     assert not result["promoted"] and result["first_draft"]["status"] == "NOT_RUN"
     assert "seals" in result and "final_record" not in result
     if value == "OBSERVED_LEGACY_PENDING_CONFIRM":
         assert result["verdict"] == "UNVERIFIED"
+
+
+def _patch_argv(kwargs):
+    flags = {"repo_dir": "repo", "patch_file": "patch"}
+    argv = ["verify-patch"]
+    for key, value in kwargs.items():
+        argv.extend(["--" + flags.get(key, key.replace("_", "-")), str(value)])
+    return argv
+
+
+def _repin(kwargs, ledger):
+    kwargs["custody"].write_bytes(canonical(ledger))
+    kwargs["custody_sha256"] = digest(kwargs["custody"].read_bytes())
+
+
+def _rejected(kwargs, reason):
+    rep = l6_verify_engine.verify_patch_dual_version(**kwargs)
+    assert not rep["promoted"] and rep["reason"] == reason, rep
+    assert rep["first_draft"]["status"] == "NOT_RUN" and rep["final"]["status"] == "NOT_RUN"
+
+
+@pytest.mark.parametrize("arm,order", [
+    ("A", "target first_draft final track_b"),
+    ("B", "target first_draft track_b final"),
+    ("C", "target prediction track_a first_draft track_b final"),
+    ("C", "target track_a prediction first_draft track_b final"),
+])
+def test_p0_5_arm_native_dual_replay(tmp_path, monkeypatch, capsys, arm, order):
+    first = FINAL if arm == "C" else FINAL.replace("x > 9", "x >= 8")
+    kwargs = _bundle(tmp_path, arm=arm, first_source=first, swap=order.startswith("target track_a"))
+    captures = []
+
+    def observe(*args, **opts):
+        assert opts["expected_arm"] == arm
+        result = collect(*args, **opts)
+        captures.append(result)
+        return result
+
+    monkeypatch.setattr(l6_verify_engine, "collect", observe)
+    assert l6_verify_engine.main(_patch_argv(kwargs)) == 0
+    rep = json.loads(capsys.readouterr().out)
+    assert rep["promoted"] and rep["verdict"] == "TOOL_PASS" and rep["final"]["passed"], rep
+    assert rep["arm"] == arm and rep["feedback_limit"] == (0 if arm == "A" else 1)
+    assert rep["behavior_authority"] == "KNOWN_DEFECT"
+    assert len(captures) == 2 and captures[0] == captures[1]
+    assert [e["role"] for e in rep["seals"]] == order.split() == list(captures[0][0])
+    events = {e["role"]: e for e in rep["seals"]}
+    assert len({e["author_uid"] for e in rep["seals"]}) == (4 if arm == "C" else 3)
+    assert events["first_draft"]["author_uid"] == events["final"]["author_uid"]
+    assert events["target"]["read_scope"] == ["parent", "task"]
+    assert events["track_b"]["read_scope"] == ["parent", "task", "anonymous_first_diff"]
+    reads = ["parent", "task"] + (["prediction"] if arm == "C" else [])
+    assert events["first_draft"]["read_scope"] == reads
+    assert events["final"]["read_scope"] == reads + ["first_draft"] + ([] if arm == "A" else ["diagnostics"])
+    assert rep["first_draft"]["receipt_sha256"] != rep["final"]["receipt_sha256"]
+    for stage in ("first_draft", "final"):
+        receipt = dict(rep[stage])
+        receipt_hash = receipt.pop("receipt_sha256")
+        assert digest(canonical(receipt)) == receipt_hash
+        matrix = receipt["matrix"]
+        assert set(matrix) == ({"target", "track_a", "track_b"} if arm == "C" else {"target", "track_b"})
+        for role, (entry,) in matrix.items():
+            left, right = entry["parent"], entry["candidate"]
+            assert left["status"] == ("MATCHED_CRASH" if role == "target" else "PASS")
+            assert all(side["executed"] == 1 and side["report_sha256"] and not side["skipped"]
+                       for side in (left, right))
+            assert left["test_sha256"] == right["test_sha256"]
+            regression = arm != "C" and stage == "first_draft" and role == "track_b"
+            assert right["status"] == ("FAILED_ASSERTION" if regression else "PASS")
+    if arm == "C":
+        from check_records import validate_record
+        assert rep["first_draft"]["passed"]
+        assert events["prediction"]["author_uid"] == events["first_draft"]["author_uid"]
+        assert events["track_a"]["read_scope"] == events["prediction"]["read_scope"] == ["parent", "task"]
+        validate_record(rep["final_record"], stage="final", prediction_sha256=rep["record_prediction_sha256"])
+        assert rep["final_record"]["receipt"]["sha256"] == digest(canonical(rep["final"]["matrix"]))
+        assert rep["final_record"]["receipt"]["test_ids"] == [
+            entry["test_id"] for cases in rep["final"]["matrix"].values() for entry in cases]
+    else:
+        assert not rep["first_draft"]["passed"] and rep["first_draft"]["failures"] == ["CONTRACT_REGRESSION"]
+        assert rep["prediction_sha256"] is rep["record_prediction_sha256"] is rep["final_record"] is None
+        assert rep["first_draft"]["prediction_sha256"] is rep["final"]["prediction_sha256"] is None
+        assert not (tmp_path / "prediction").exists() and not (tmp_path / "track_a").exists()
+
+
+@pytest.mark.parametrize("arm,requested", [("A", "B"), ("B", "A"), ("C", "B")])
+def test_p0_5_arm_mismatch_same_snapshot(tmp_path, capsys, arm, requested):
+    kwargs = _bundle(tmp_path, arm=arm)
+    kwargs.pop("prediction_manifest", None)
+    kwargs.pop("track_a_dir", None)
+    kwargs["arm"] = requested
+    assert l6_verify_engine.main(_patch_argv(kwargs)) == 1
+    rep = json.loads(capsys.readouterr().out)
+    assert not rep["promoted"] and rep["reason"] == "ARM_MISMATCH"
+
+
+@pytest.mark.parametrize("arm", ["A", "B", "C"])
+@pytest.mark.parametrize("slot", ["prediction_manifest", "track_a_dir"])
+@pytest.mark.parametrize("empty", [True, False])
+def test_p0_5_arm_cli_and_api_slots(capsys, arm, slot, empty):
+    kwargs = dict(arm=arm, repo_dir="src", first_draft="first", patch_file="final",
+                  target_dir="target", track_b_dir="b", custody="ledger", custody_sha256="pin")
+    if arm == "C":
+        kwargs.update(prediction_manifest="pred", track_a_dir="a")
+        kwargs.pop(slot)
+        reason = "MISSING_C_REQUIRED_SLOTS"
+    else:
+        kwargs[slot] = "forbidden"
+        reason = "UNEXPECTED_C_ONLY_SLOTS"
+    if empty:
+        kwargs[slot] = ""
+    _rejected(kwargs, reason)
+    argv = _patch_argv(kwargs)
+    # Check a bare flag as well as an explicitly empty string.
+    for args in ([argv, argv[:-1]] if empty else [argv]):
+        with pytest.raises(SystemExit) as exc:
+            l6_verify_engine.main(args)
+        assert exc.value.code == 2 and reason in capsys.readouterr().err
+
+
+def test_p0_5_arm_required_and_valid():
+    kwargs = dict(repo_dir="src", first_draft="first", patch_file="final", target_dir="target",
+                  track_b_dir="b", custody="ledger", custody_sha256="pin", prediction_manifest="p", track_a_dir="a")
+    for args in ([], ["--arm", "D"]):
+        with pytest.raises(SystemExit) as exc:
+            l6_verify_engine.main(_patch_argv(kwargs) + args)
+        assert exc.value.code == 2
+    _rejected(dict(kwargs, arm="D"), "INVALID_ARM")
+
+
+@pytest.mark.parametrize("arm", ["A", "B", "C"])
+@pytest.mark.parametrize("field,reason", [
+    ("missing_arm", "ARM_MISMATCH"), ("tampered_arm", "ARM_MISMATCH"),
+    ("missing_limit", "INVALID_FEEDBACK_POLICY"), ("wrong_limit", "INVALID_FEEDBACK_POLICY"),
+    ("bool_limit", "INVALID_FEEDBACK_POLICY"), ("float_limit", "INVALID_FEEDBACK_POLICY"),
+    ("wrong_order", "INVALID_FREEZE_ORDER"), ("wrong_scope", "STALE_OR_MIXED_SEAL"),
+    ("untrusted_pin", "EXTERNAL_PIN_MISMATCH"), ("bool_seal", "INVALID_FREEZE_TIME"),
+])
+def test_p0_5_arm_ledger(tmp_path, arm, field, reason):
+    kwargs = _bundle(tmp_path, arm=arm)
+    ledger = json.loads(kwargs["custody"].read_bytes())
+    events = ledger["events"]
+    if field == "missing_arm":
+        ledger.pop("arm")
+    elif field == "tampered_arm":
+        ledger["arm"] = "B" if arm == "A" else "A"
+    elif field == "missing_limit":
+        ledger.pop("feedback_limit")
+    elif field == "wrong_limit":
+        ledger["feedback_limit"] = 1 - ledger["feedback_limit"]
+    elif field == "bool_limit":
+        ledger["feedback_limit"] = bool(ledger["feedback_limit"])
+    elif field == "float_limit":
+        ledger["feedback_limit"] = float(ledger["feedback_limit"])
+    elif field == "wrong_order":
+        events[-2:] = reversed(events[-2:])
+    elif field == "wrong_scope":
+        final = next(e for e in events if e["role"] == "final")
+        final["read_scope"].append("diagnostics" if arm == "A" else "prediction")
+    elif field == "bool_seal":
+        events[0]["sealed_ns"] = True
+    elif field == "untrusted_pin":
+        kwargs["custody"].write_bytes(b"{}")
+        return _rejected(kwargs, reason)
+    _repin(kwargs, ledger)
+    _rejected(kwargs, reason)
+
+
+@pytest.mark.parametrize("arm", ["A", "B", "C"])
+def test_p0_5_arm_exact_paths_events_and_materials(tmp_path, arm):
+    kwargs = _bundle(tmp_path, arm=arm)
+    ledger = json.loads(kwargs["custody"].read_bytes())
+    sid = ledger["snapshot_id"]
+    paths = dict(target=kwargs["target_dir"], track_b=kwargs["track_b_dir"],
+                 first_draft=kwargs["first_draft"], final=kwargs["patch_file"])
+    if arm == "C":
+        paths.update(prediction=kwargs["prediction_manifest"], track_a=kwargs["track_a_dir"])
+    for key in paths:
+        missing = dict(paths)
+        del missing[key]
+        with pytest.raises(ValueError, match="MISSING_OR_UNEXPECTED_ROLE_PATH"):
+            collect(missing, kwargs["custody"], kwargs["custody_sha256"], sid, expected_arm=arm)
+    with pytest.raises(ValueError, match="MISSING_OR_UNEXPECTED_ROLE_PATH"):
+        collect(dict(paths, extra=tmp_path), kwargs["custody"], kwargs["custody_sha256"], sid, expected_arm=arm)
+    if arm == "C":
+        ledger["events"] = [e for e in ledger["events"] if e["role"] not in ("track_a", "prediction")]
+        _repin(kwargs, ledger)
+        _rejected(kwargs, "INVALID_FREEZE_ORDER")
+    else:
+        for role in ("track_a", "prediction"):
+            with pytest.raises(ValueError, match="INVALID_ROLE_FOR_ARM"):
+                freeze(role, paths["target"], arm=arm)
+            with pytest.raises(ValueError, match="UNEXPECTED_C_ONLY_MATERIAL"):
+                l6_verify_engine._bundles({role: {}}, sid, tmp_path, arm=arm)
+            events = list(ledger["events"])
+            events.insert(1, {"role": role})
+            _repin(kwargs, dict(ledger, events=events))
+            _rejected(kwargs, "INVALID_FREEZE_ORDER")
+
+
+@pytest.mark.parametrize("arm", ["A", "B", "C"])
+@pytest.mark.parametrize("role", ["first_draft", "final", "track_b"])
+@pytest.mark.parametrize("delta", [-1, 0])
+def test_p0_5_arm_earliest_write_must_follow_seal(tmp_path, arm, role, delta):
+    kwargs = _bundle(tmp_path, arm=arm, early=(role, delta))
+    _rejected(kwargs, "OUT_OF_ORDER_MATERIAL")
+
+
+@pytest.mark.parametrize("arm", ["A", "B", "C"])
+@pytest.mark.parametrize("role,owner", [
+    ("first_draft", 60001), ("final", 60005), ("track_b", 60001), ("track_b", 60002),
+])
+def test_p0_5_arm_authors(tmp_path, arm, role, owner):
+    kwargs = _bundle(tmp_path, arm=arm, owners={role: owner})
+    wrong_developer = role == "final" or (arm == "C" and role == "first_draft")
+    _rejected(kwargs, "WRONG_PATCH_AUTHOR" if wrong_developer else "SHARED_AUTHOR")
+
+
+@pytest.mark.parametrize("arm", ["A", "B", "C"])
+def test_p0_5_arm_no_evaluator_author(tmp_path, monkeypatch, arm):
+    kwargs = _bundle(tmp_path, arm=arm)
+    for event in json.loads(kwargs["custody"].read_bytes())["events"]:
+        # Simulate evaluator identity only. The inode owners are real fixture UIDs.
+        with monkeypatch.context() as m:
+            m.setattr(os, "geteuid", lambda: event["author_uid"])
+            role = event["role"]
+            path = {"prediction": kwargs.get("prediction_manifest"), "final": kwargs["patch_file"]}.get(
+                role, tmp_path / role)
+            with pytest.raises(ValueError, match="NON_INDEPENDENT_OWNER"):
+                freeze(role, path, arm=arm)
+    with pytest.raises(ValueError, match="NON_INDEPENDENT_OWNER"):
+        freeze("target", tmp_path, arm=arm)
+
+
+@pytest.mark.parametrize("arm", ["A", "B", "C"])
+def test_p0_5_arm_no_reused_test_bytes(tmp_path, arm):
+    def reuse(role, files):
+        if role == "track_b":
+            files["test_track_b.py"] = (tmp_path / "target/test_target.py").read_text()
+    _rejected(_bundle(tmp_path, arm=arm, edit=reuse), "REUSED_TEST_CONTENT")
+
+
+@pytest.mark.parametrize("arm", ["A", "B"])
+@pytest.mark.parametrize("fault,reason", [
+    ("syntax", "COLLECTION_OR_ENVIRONMENT_ERROR"), ("timeout", "TIMEOUT"), ("skip", "SKIPPED"),
+])
+def test_p0_5_arm_invalid_first_veto(tmp_path, arm, fault, reason):
+    body = {"timeout": "import time; time.sleep(30)", "skip": "import pytest; pytest.skip()"}
+    source = "def amount(:\n" if fault == "syntax" else FINAL.replace(
+        "return x", f"if x == 8:\n        {body[fault]}\n    return x")
+    kwargs = _bundle(tmp_path, arm=arm, first_source=source)
+    rep = l6_verify_engine.verify_patch_dual_version(**kwargs, timeout_sec=3 if fault == "timeout" else 20)
+    assert not rep["promoted"] and rep["verdict"] == "VETO_INVALID_FIRST_REPLAY", rep
+    assert rep["final"]["passed"] and not rep["first_draft"]["passed"]
+    failed = rep["first_draft"]["matrix"]["track_b"][0]["candidate"]
+    assert failed["status"] == "INVALID" and failed["reason"] == reason
+    assert "CONTRACT_REGRESSION" not in rep["first_draft"]["failures"]
+
+
+@pytest.mark.parametrize("arm", ["A", "B"])
+@pytest.mark.parametrize("stage,change,reason", [
+    ("first_draft", "edit", "PATCH_MODIFIED_TESTS"),
+    ("first_draft", "outside", "OUTSIDE_PRODUCTION_SCOPE"),
+    ("final", "edit", "PATCH_MODIFIED_TESTS"),
+    ("final", "delete", "PATCH_MODIFIED_TESTS"),
+    ("final", "outside", "OUTSIDE_PRODUCTION_SCOPE"),
+])
+def test_p0_5_arm_protected_patch(tmp_path, arm, stage, change, reason):
+    def tamper(role, files):
+        if role != stage:
+            return
+        path = "extra.py" if change == "outside" else "test_native.py"
+        if role == "first_draft":
+            files[path] = "pass\n"
+        else:
+            before = [] if change == "outside" else (tmp_path / "src" / path).read_text().splitlines(True)
+            after = [] if change == "delete" else ["pass\n"]
+            files["change.diff"] += "".join(difflib.unified_diff(
+                before, after, fromfile=f"a/{path}" if before else "/dev/null",
+                tofile=f"b/{path}" if after else "/dev/null"))
+    kwargs = _bundle(tmp_path, arm=arm, edit=tamper)
+    rep = l6_verify_engine.verify_patch_dual_version(**kwargs)
+    assert not rep["promoted"] and rep["reason"] == reason and rep[stage]["status"] == "NOT_RUN", rep
+    assert (kwargs["repo_dir"] / "test_native.py").read_bytes() == (tmp_path / "src/test_native.py").read_bytes()
+
+
+@pytest.mark.parametrize("arm", ["A", "B"])
+@pytest.mark.parametrize("drift,reason", [
+    ("permissions", "SHARED_READ_ACCESS"), ("content", "STALE_OR_MIXED_SEAL"),
+])
+def test_p0_5_arm_recheck_after_replay(tmp_path, monkeypatch, arm, drift, reason):
+    kwargs = _bundle(tmp_path, arm=arm)
+    replay = l6_verify_engine._replay
+
+    def drift_after_first(parent, candidate, *args):
+        result = replay(parent, candidate, *args)
+        if candidate.name == "first_draft":
+            track = kwargs["track_b_dir"]
+            if drift == "permissions":
+                track.chmod(0o755)
+            else:
+                (track / "test_track_b.py").write_text("pass\n")
+        return result
+
+    monkeypatch.setattr(l6_verify_engine, "_replay", drift_after_first)
+    rep = l6_verify_engine.verify_patch_dual_version(**kwargs)
+    assert rep["final"]["passed"] and not rep["promoted"] and rep["reason"] == reason, rep
+
+
+@pytest.mark.parametrize("arm", ["A", "B"])
+@pytest.mark.parametrize("role,field,value,reason", [
+    ("target", "unresolved", ["intent"], "UNRESOLVED_AUTHORITY"),
+    ("target", "behavior_authority", "OBSERVED_LEGACY_PENDING_CONFIRM", "UNRESOLVED_AUTHORITY"),
+    ("target", "authority_basis", {}, "INVALID_OR_MISSING_INPUT"),
+    ("target", "version", "stale", "STALE_OR_MIXED_RECORD"),
+    ("track_b", "business_id", "different", "STALE_OR_MIXED_RECORD"),
+    ("track_b", "behavior_authority", "KNOWN_DEFECT", "UNCONFIRMED_PRESERVATION"),
+    ("track_b", "unresolved", ["intent"], "UNCONFIRMED_PRESERVATION"),
+])
+def test_p0_5_arm_contract(tmp_path, arm, role, field, value, reason):
+    def change(name, record):
+        if name == role:
+            record[field] = value
+    _rejected(_bundle(tmp_path, arm=arm, modify=change), reason)
+
+
+@pytest.mark.parametrize("arm", ["A", "B"])
+@pytest.mark.parametrize("change,reason", [
+    ("source", "MISSING_PRODUCTION_SCOPE"), ("unsafe", "UNSAFE_PATH"),
+    ("test", "PATCH_MODIFIED_TESTS"), ("duplicate", "DUPLICATE_TEST_ID"),
+    ("missing", "MISSING_OR_REUSED_TEST_FILE"), ("command", "UNTRUSTED_COMMAND"),
+    ("crash", "WRONG_CRASH_SCOPE"), ("message", "MISSING_TARGET_REASON"),
+])
+def test_p0_5_arm_target_manifest(tmp_path, arm, change, reason):
+    def edit(role, files):
+        if role != "target":
+            return
+        info = json.loads(files["manifest.json"])
+        case = info["cases"][0]
+        if change == "source":
+            info["production_paths"] = ["other.py"]
+        elif change in ("unsafe", "test"):
+            info["production_paths"].append("../escape.py" if change == "unsafe" else "test_native.py")
+        elif change == "duplicate":
+            info["cases"].append(case)
+        elif change == "missing":
+            case["test_id"] = "extra.py::test_bound"
+        elif change == "command":
+            case["test_command"] = "unused"
+        elif change == "crash":
+            case["failure"]["path"] = "other.py"
+        elif change == "message":
+            case["failure"]["message"] = ""
+        files["manifest.json"] = json.dumps(info)
+    _rejected(_bundle(tmp_path, arm=arm, edit=edit), reason)
 
 
 def test_go_json_preregistered_nil_crash(tmp_path):

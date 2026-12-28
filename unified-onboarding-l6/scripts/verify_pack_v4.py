@@ -16,19 +16,23 @@ Preserves all V3.1 checks 1-9 AND adds three major V4 upgrades:
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from pathlib import Path
 import glob
+import gzip
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from typing import Any
+import zlib
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 from extract_v4 import resolve_repo_sha, run_go_ast_semantic  # noqa: E402
-from pack_ledger import load_index, read_ledger
+from pack_ledger import encode, load_index, read_ledger, sha
 from source_anchors import check_docs
 from blind_pack import check_pack
 from snapshot_quarantine import _parse_workspace_yaml  # noqa: E402
@@ -37,6 +41,174 @@ TIER1_2 = {
     "architecture.md", "data-model.md", "core-flows.md", "invariants.md",
     "change-recipes.md", "testing-and-debug.md", "hotspots-and-risks.md", "decisions-index.md",
 }
+
+_NATIVE_BLOCK = "UNRESOLVED_SURFACE: static closure unavailable"
+_LEDGER_FIELDS = {"schema", "commit_sha", "tree_sha256", "inventory_manifest_sha256",
+                  "runtime_sha256", "reviewer_signature_ref", "entries"}
+_DECISIONS = {"ADJUDICATED_STATIC_BOUNDARY", "ADJUDICATED_NON_SURFACE_FALSE_POSITIVE"}
+
+
+def _digest(value):
+    return type(value) is str and re.fullmatch("[0-9a-f]{64}", value) is not None
+
+
+def _reference(value):
+    return (type(value) is str and value.isprintable() and value == value.strip()
+            and any(c.isalnum() for c in value))
+
+
+def _unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return obj
+
+
+def _strict_json(raw):
+    def invalid_number(_):
+        raise ValueError("nonfinite JSON number")
+
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=invalid_number)
+
+
+@contextmanager
+def _external_parent(path, roots, *, create=False):
+    """Walk the original components (including before '..') without following links."""
+    parent = path.parent.resolve()
+    if not path.name or any((parent / path.name).is_relative_to(root) for root in roots):
+        raise ValueError("external file required")
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_PATH", os.O_RDONLY)
+    fd = os.open(path.anchor or ".", flags)
+    try:
+        parts = path.parent.parts[1:] if path.anchor else path.parent.parts
+        for i, part in enumerate(parts):
+            try:
+                child = os.open(part, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create or ".." in parts[i:]:
+                    raise
+                os.mkdir(part, mode=0o700, dir_fd=fd)
+                child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        if parent != path.parent.resolve(strict=True) or not os.path.samestat(os.fstat(fd), parent.stat()):
+            raise ValueError("changed directory")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _identity(info):
+    if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1:
+        raise ValueError("private regular file required")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _read_trusted(args, roots):
+    """The independent pin attests the exact input bytes, including the runtime digest.
+
+    The blind pack has no independent runtime export. The trusted caller must
+    check that digest against the frozen runtime and authenticate the reviewer,
+    signature reference and evidence outside this verifier.
+    """
+    if (not all((args.strict_v4, args.check_single_read_index, args.check_doc_consistency,
+                 args.require_resolved)) or args.allow_missing_json or args.tier0_max_lines > 120
+            or len(args.trusted_resolution_ledger or []) != 1 or len(args.trusted_resolution_pin or []) != 1):
+        raise ValueError("full verification and one ledger/pin pair required")
+    name, pin = args.trusted_resolution_ledger[0], args.trusted_resolution_pin[0]
+    if not _digest(pin) or os.path.basename(name) in ("", ".", "..") or args.json_out == "":
+        raise ValueError("invalid ledger or pin")
+    path = Path(name)
+    with _external_parent(path, roots) as parent:
+        before = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+        expected = _identity(before)
+        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        with os.fdopen(fd, "rb") as f:
+            if _identity(os.fstat(fd)) != expected:
+                raise ValueError("changed ledger")
+            raw = f.read()
+            if _identity(os.fstat(fd)) != expected or len(raw) != before.st_size:
+                raise ValueError("changed ledger")
+    with _external_parent(path, roots) as parent:
+        if _identity(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) != expected or sha(raw) != pin:
+            raise ValueError("changed or unpinned ledger")
+    ledger = _strict_json(raw)
+    if (type(ledger) is not dict or ledger.keys() != _LEDGER_FIELDS
+            or ledger["schema"] != "trusted-resolution-ledger/1" or type(ledger["entries"]) is not list
+            or type(ledger["commit_sha"]) is not str or not _digest(ledger["tree_sha256"])
+            or not _digest(ledger["inventory_manifest_sha256"])
+            or not _digest(ledger["runtime_sha256"]) or not _reference(ledger["reviewer_signature_ref"])):
+        raise ValueError("invalid ledger")
+    return ledger, before
+
+
+def _check_resolution(ledger, blind, commit, surface, generated, actual_gaps, rows):
+    """After full read_ledger validation, recover positions from the original shards."""
+    if (not blind or not actual_gaps or type(surface["unresolved_count"]) is not int
+            or rows.get("missing_routes") or rows.get("extra_routes")
+            or surface.get("runtime_comparison") == "MISMATCH"
+            or ledger["commit_sha"] != commit or ledger["tree_sha256"] != blind["tree_sha256"]
+            or ledger["inventory_manifest_sha256"] != surface["ledger"]["sha256"]
+            or len(ledger["entries"]) != actual_gaps):
+        raise ValueError("scope or inventory mismatch")
+    root = Path(generated) / "inventory"
+    raw = (root / "manifest.json").read_bytes()
+    manifest = _strict_json(raw)
+    if sha(raw) != ledger["inventory_manifest_sha256"]:
+        raise ValueError("changed manifest")
+    for counts in (manifest["counts"], surface["ledger"]["counts"], surface["denominator_counts"]):
+        if any(type(n) is not int or n < 0 for n in counts.values()):
+            raise ValueError("invalid count")
+    for metadata in (blind, surface, manifest["config"]):
+        if "runtime_sha256" in metadata and metadata["runtime_sha256"] != ledger["runtime_sha256"]:
+            raise ValueError("runtime mismatch")
+    locations = set()
+    for shard in manifest["shards"]:
+        kind = shard["kind"]
+        if kind not in ("go_unresolved", "python_unresolved"):
+            continue
+        data = (root / shard["file"]).read_bytes()
+        if type(shard["count"]) is not int or sha(data) != shard["sha256"]:
+            raise ValueError("changed shard")
+        for line, body in enumerate(gzip.decompress(data).splitlines(), 1):
+            row = _strict_json(body)
+            location = (shard["sha256"], line)
+            if location in locations or row["id"] != sha(encode([kind, row["value"]])):
+                raise ValueError("invalid occurrence")
+            entry = ledger["entries"][len(locations)]
+            locations.add(location)
+            # encode(value) is sorted compact UTF-8 JSON, without the wrapper or newline.
+            key = dict(ordinal=len(locations), kind=kind, shard_file=shard["file"],
+                       shard_sha256=shard["sha256"], line_in_shard=line,
+                       record_id=row["id"], record_value_sha256=sha(encode(row["value"])))
+            if (type(entry) is not dict or entry.keys() != key.keys() | {"decision", "evidence_sha256", "rationale_code"}
+                    or any(type(entry[k]) is not type(v) or entry[k] != v for k, v in key.items())
+                    or entry["decision"] not in _DECISIONS or not _digest(entry["evidence_sha256"])
+                    or not _reference(entry["rationale_code"])):
+                raise ValueError("invalid adjudication")
+    if len(locations) != actual_gaps:
+        raise ValueError("incomplete adjudication")
+
+
+def _write_report(args, data, trusted):
+    if not args.json_out:
+        return
+    path = Path(args.json_out)
+    if not trusted:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(data, encoding="utf-8")
+        return
+    _, before, roots = trusted
+    # Check the opened inode before truncating, including on an early failure.
+    with _external_parent(path, roots, create=True) as parent:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+        fd = os.open(path.name, flags, 0o600, dir_fd=parent)
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or os.path.samestat(info, before):
+                raise ValueError("unsafe report")
+            out.truncate(0)
+            out.write(data)
 
 
 def _read_text(path: str) -> str:
@@ -217,8 +389,19 @@ def check_v4_anti_hallucination_gates(
     return errs
 
 
+class _TrustedParser(argparse.ArgumentParser):
+    def error(self, message):
+        # Malformed trusted arguments are a gate failure. Do not echo inputs.
+        raise ValueError("invalid trusted arguments")
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Unified V4 Knowledge Pack Fact & Anti-Hallucination Verifier")
+    argv = sys.argv[1:] if argv is None else argv
+    options = argv[:argv.index("--")] if "--" in argv else argv
+    requested = any(arg.startswith("--tr") for arg in options)
+    parser = _TrustedParser if requested else argparse.ArgumentParser
+    ap = parser(description="Unified V4 Knowledge Pack Fact & Anti-Hallucination Verifier",
+                allow_abbrev=not requested, add_help=not requested)
     ap.add_argument("pack_dir", help="Knowledge pack directory")
     ap.add_argument("repo", help="Source repository or quarantined snapshot path")
     ap.add_argument("--manifest", default=None, help="Optional workspace YAML manifest")
@@ -232,8 +415,30 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--require-resolved", action="store_true", help="Also block unresolved surface candidates")
     ap.add_argument("--strict-v4", action="store_true", help="Enable RSI v4.2 4 anti-hallucination & quarantine static checks")
     ap.add_argument("--json-out", default=None)
-    args = ap.parse_args(argv)
+    # Keep legacy abbreviation resolution (e.g. --t for --tier0-max-lines).
+    if requested or "--help" in options or "-h" in options:
+        ap.add_argument("--trusted-resolution-ledger", action="append", metavar="PATH",
+                        help="Reviewer only: external 0600 trusted-resolution-ledger/1 for a full strict blind check")
+        ap.add_argument("--trusted-resolution-pin", action="append", metavar="SHA256",
+                        help="Independent SHA-256 of the exact ledger bytes, required with the ledger")
+    if not requested:
+        return _verify(ap.parse_args(argv), None)
+    try:
+        args = ap.parse_args(argv)
+        roots = tuple(Path(os.path.abspath(p)).resolve(strict=True) for p in (args.pack_dir, args.repo))
+        ledger, before = _read_trusted(args, roots)
+    except (OSError, ValueError, RuntimeError):
+        print("INVALID_TRUSTED_RESOLUTION_INPUT")
+        return 1
+    try:
+        return _verify(args, (ledger, before, roots))
+    except (OSError, EOFError, ValueError, TypeError, KeyError, IndexError, AttributeError,
+            RuntimeError, zlib.error, re.error):
+        print("TRUSTED_RESOLUTION_VERIFICATION_FAILED")
+        return 1
 
+
+def _verify(args, trusted) -> int:
     pack = os.path.abspath(args.pack_dir)
     repo = os.path.abspath(args.repo)
     gen = os.path.join(pack, "generated")
@@ -245,12 +450,9 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("EXTERNAL_BLIND_INPUT")
     except (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError):
         reason = "INVALID_BLIND_SNAPSHOT_OR_PACK_BINDING"
-        if args.json_out:
-            out = Path(args.json_out)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(json.dumps(dict(commit_sha=logical_sha, exit_code=1, errors=1,
-                error_list=[reason], strict_v4_requested=args.strict_v4, require_resolved=args.require_resolved,
-                coverage_status="NOT_CHECKED", unresolved_count=None)))
+        _write_report(args, json.dumps(dict(commit_sha=logical_sha, exit_code=1, errors=1,
+            error_list=[reason], strict_v4_requested=args.strict_v4, require_resolved=args.require_resolved,
+            coverage_status="NOT_CHECKED", unresolved_count=None)), trusted)
         print(reason)
         return 1
 
@@ -311,15 +513,16 @@ def main(argv: list[str] | None = None) -> int:
     doc_errors, checked_paths, checked_lines = check_docs(all_md, {"repo": (repo, logical_sha)},
                                                          strict=args.strict_v4)
     errors.extend(doc_errors)
-    surface_status, unresolved_count = "NOT_CHECKED", None
+    surface_status, unresolved_count, actual_gaps = "NOT_CHECKED", None, None
     if args.require_resolved or (args.strict_v4 and not args.allow_missing_json):
         try:
             index = load_index(gen, logical_sha)
-            surface = json.loads((Path(gen) / "surface-denominator.json").read_text())
+            surface_path = Path(gen) / "surface-denominator.json"
+            surface = _strict_json(surface_path.read_bytes()) if trusted else json.loads(surface_path.read_text())
             surface_status = surface.get("coverage_status", "NOT_CHECKED")
             unresolved_count = surface.get("unresolved_count")
             if args.require_resolved and surface_status != "STATIC_ONLY":
-                errors.append("UNRESOLVED_SURFACE: static closure unavailable")
+                errors.append(_NATIVE_BLOCK)
             if args.require_resolved or "ledger" in surface or "ledger" in index or surface.get("summary_only"):
                 if "ledger" not in index:
                     raise ValueError("missing postings ledger")
@@ -392,6 +595,27 @@ def main(argv: list[str] | None = None) -> int:
         v4_strict_errors = len(s_errs)
         errors.extend(err for err in s_errs if err not in errors)
 
+    adjudication = {}
+    if trusted:
+        # All-or-nothing. Only the sole native unresolved gate may change exit status.
+        native_blocked = _NATIVE_BLOCK in errors
+        if errors == [_NATIVE_BLOCK]:
+            try:
+                _check_resolution(trusted[0], blind, logical_sha, surface, gen, actual_gaps, rows)
+            except (OSError, EOFError, ValueError, TypeError, KeyError, IndexError, zlib.error):
+                errors.append("INVALID_TRUSTED_RESOLUTION")
+            else:
+                errors.pop()
+        elif not errors:
+            errors.append("NO_UNRESOLVED_SURFACE_TO_ADJUDICATE")
+        adjudication = dict(
+            native_unresolved_blocked=native_blocked,
+            trusted_resolution_ledger_sha256=args.trusted_resolution_pin[0],
+            trusted_adjudication_status="REJECTED" if errors else "CLOSED_BY_TRUSTED_LEDGER",
+            adjudicated_count=0 if errors else actual_gaps,
+            unadjudicated_count=actual_gaps if errors else 0,
+        )
+
     exit_code = 1 if errors else 0
     summary = {
         "verifier_version": "v4.1",
@@ -415,11 +639,10 @@ def main(argv: list[str] | None = None) -> int:
         "unauthorized_md_regression_drops": len(unauthorized_md_drops),
         "doc_consistency_errors": doc_consistency_errors,
         "v4_strict_errors": v4_strict_errors,
+        **adjudication,
     }
     if args.json_out:
-        os.makedirs(os.path.dirname(os.path.abspath(args.json_out)), exist_ok=True)
-        with open(args.json_out, "w", encoding="utf-8") as fh:
-            json.dump(summary, fh, ensure_ascii=False, indent=2)
+        _write_report(args, json.dumps(summary, ensure_ascii=False, indent=2), trusted)
 
     print(
         f"V4 UNIFIED VERIFY: md={len(all_md)} links={checked_links} paths={checked_paths} "
