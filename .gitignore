@@ -36,6 +36,8 @@ tmp/
 .env
 .env.*
 !.env.example
+.env-profiles/*
+!.env-profiles/README.md
 *.pem
 *.key
 *.p12

@@ -2,6 +2,7 @@
 
 > 维护者：`02 需求与方案 Bot`（只读探测生成，落盘于交付树之外的共享 `<artifact_dir>`，后续按需增量更新）
 > 原则：仅记录从目标仓库真实读取与实测确认的事实，禁止猜测未核实的路径或命令。
+> 正文软预算建议 ≤ 15 KB。只列任务触达的拓扑、命令、基线与两级调用链，禁止粘贴全仓目录树。原始探针日志置于 `<artifact_dir>/logs/`，正文以相对路径 + 命令 + 退出码索引。
 
 ## 1. 仓库与分支基线（兼容单仓与多仓）
 
@@ -10,6 +11,10 @@
 | 任务标识（`task_id`） | `<task-slug>` |
 | 共享工件目录（绝对路径，交付树外） | `<artifact_dir_abs>` |
 | 探测时间 | `<YYYY-MM-DD HH:MM>` |
+| 环境档案（`env_profile`） | `<按 repo_id 引用派单中的档案或 NONE>` |
+| 版本与未改基线探针 | `<逐仓实测版本、基线、证据索引、差异标 ENV_PROFILE_DRIFT>` |
+
+> Env Profile 仅在 `<AGENTBASE_PATH>/.env-profiles/<project-slug>.md` 本机存放，严禁复制到业务仓或提交。仅加速预检，02/04 首次复用分别轻探版本和基线，05 独立实测。漂移随交付上报，收口后由本机维护者更新隐藏档案。
 
 **目标仓库清单**（单仓填 1 行，多仓逐仓列举）：
 
@@ -29,7 +34,7 @@
 
 ## 3. 运行时探测的校验命令（按实际配置文件提取）
 
-> 所有命令须标明在哪个仓库配置文件（如构建配置、任务脚本、CI 配置）中真实发现；不存在则填 `NONE`。
+> 标明仓库构建配置、任务脚本、CI 配置等真实来源。若仅在档案发现外置冒烟命令，先核实入口、基线与隔离条件，单列探针依据，禁止把档案描述当成仓内配置。缺失填 `NONE`。
 > 可用性口径：`STATIC_ONLY`（仅从配置文件静态读取，尚未在当前运行时实跑验证，严禁误标为已验证可用）｜`BASELINE_VERIFIED`（已在当前基线实跑核实）｜`NOT_CONFIGURED`（仓库未配置）｜`UNAVAILABLE`（已核实环境不可用）。
 
 | 仓库（`repo_id`） | 校验项 | 执行目录 | 真实命令 | 发现依据（`path:line`） | 环境可用性 |
@@ -40,7 +45,8 @@
 | `<repo_a>` | 前端类型检查 | `<dir>` | `<frontend_typecheck_cmd>` | `<config_file:line>` | `STATIC_ONLY \| BASELINE_VERIFIED \| NOT_CONFIGURED \| UNAVAILABLE` |
 | `<repo_a>` | 前端构建 | `<dir>` | `<frontend_build_cmd>` | `<config_file:line>` | `STATIC_ONLY \| BASELINE_VERIFIED \| NOT_CONFIGURED \| UNAVAILABLE` |
 | `<repo_a>` | 前端单元测试 | `<dir>` | `<frontend_unit_test_cmd>` | `<config_file:line>` | `STATIC_ONLY \| BASELINE_VERIFIED \| NOT_CONFIGURED \| UNAVAILABLE` |
-| `<repo_a>` | 浏览器 E2E 验证 | `<dir>` | `<browser_e2e_cmd>` | `<config_file:line>` | `STATIC_ONLY \| BASELINE_VERIFIED \| NOT_CONFIGURED \| UNAVAILABLE` |
+| `<repo_a>` | L2 真实字节串联与 N/N-1 回放 | `<dir>` | `<compat_replay_cmd>` | `<config_file:line>` | `STATIC_ONLY \| BASELINE_VERIFIED \| NOT_CONFIGURED \| UNAVAILABLE` |
+| `<repo_a>` | L3 真实进程与无头浏览器/隔离存储 | `<dir>` | `<启动、最小 E2E、清理命令>` | `<配置或经核实的探针依据>` | `STATIC_ONLY \| BASELINE_VERIFIED \| NOT_CONFIGURED \| UNAVAILABLE` |
 
 ## 4. 工具链依赖、存量约束与高风险敏感区
 
@@ -57,3 +63,12 @@
 | 缺陷描述 | 精确两级调用链源码证据（`caller -> callee`，含 `repo_id:path:line`） | 排除单测桩假阳性核验 |
 | --- | --- | --- |
 | `<N/A 或具体现网缺陷>` | `<caller_file:line -> callee_file:line>` | `<确认生产入口路径真实触发，非单测桩跳过>` |
+
+## 6. 交付发布预检（06 Release Pre-check，可选）
+
+> 群主要求合主干、推远端或建 MR/PR 时由 01 在立项或锁稿阶段核实，02 按派单摘录，未核实项列待办。纯本地试跑或调研可填 `release_precheck=N/A`，预检不授予发布权限。
+
+- `release_precheck=<repo_id、核验时间、证据与待办>`
+- 变更单与远端钩子　`<提交格式、单号标记、当前单据状态是否允许提交>`
+- 分支与 MR/PR　`<主干直推或提单、CLI/Token 认证及 push option 支持、缺通道时提前告知群主网页建单>`，不得绕过鉴权或记录凭据。
+- 上线顺序与基线前移　`<多仓先合先发顺序、干净 cherry-pick/rebase、最小复验命令及快照更新>`，冲突立即停报，禁止强推主干。
