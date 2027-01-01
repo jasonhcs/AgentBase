@@ -1,0 +1,14 @@
+---
+description: External Brainmaxxing persistent memory vault for CodingAgent (stored in AgentBase, never inside CodingAgent repo)
+alwaysApply: true
+---
+
+# External Brain Vault — CodingAgent
+
+Persistent cross-session memory for `/data/project/CodingAgent` (including Orca/Codex/Noodle worktrees) lives externally in `/data/project/jsonhcs/AgentBase/brainmaxxing/vault/`:
+
+- **Project vault:** `/data/project/jsonhcs/AgentBase/brainmaxxing/vault/projects/CodingAgent/`
+- **Shared vault:** `/data/project/jsonhcs/AgentBase/brainmaxxing/vault/shared/`
+- **Never create `brain/` inside `/data/project/CodingAgent`.**
+- **Read first:** Before non-trivial tasks, read `projects/CodingAgent/index.md` and `shared/index.md`, then read only relevant linked notes.
+- **Write:** Use `brain-reflect` / `brain` skill conventions when persisting mistakes, corrections, or codebase gotchas. After adding/deleting vault notes, run `/data/project/jsonhcs/AgentBase/brainmaxxing/hooks/auto-index-brain.sh`.
